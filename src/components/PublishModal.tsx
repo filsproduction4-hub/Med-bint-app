@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Download,
   Film,
   Link2,
   Loader2,
@@ -61,6 +62,9 @@ export function PublishModal({
   const [caption, setCaption] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [linkTouched, setLinkTouched] = useState(false);
+  const [allowDownload, setAllowDownload] = useState<boolean>(
+    profile?.allowDownloads ?? true
+  );
   const [checkingDuration, setCheckingDuration] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -87,26 +91,29 @@ export function PublishModal({
   }, [previewUrl]);
 
   useEffect(() => {
-    if (!isOpen) {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setStep('pick');
-      setSelectedFile(null);
-      setPreviewUrl(null);
-      setFullDuration(0);
-      setTrimStartSec(0);
-      setTrimEndSec(0);
-      setIsTrimmed(false);
-      setCaption('');
-      setLinkUrl('');
-      setLinkTouched(false);
-      setErrorMsg(null);
-      setCheckingDuration(false);
-      setUploading(false);
-      setUploadPercent(0);
-      setUploadStage('idle');
-      setIsPreviewPlaying(true);
-      setIsPreviewMuted(true);
+    if (isOpen) {
+      setAllowDownload(profile?.allowDownloads ?? true);
+      return;
     }
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setStep('pick');
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setFullDuration(0);
+    setTrimStartSec(0);
+    setTrimEndSec(0);
+    setIsTrimmed(false);
+    setCaption('');
+    setLinkUrl('');
+    setLinkTouched(false);
+    setAllowDownload(profile?.allowDownloads ?? true);
+    setErrorMsg(null);
+    setCheckingDuration(false);
+    setUploading(false);
+    setUploadPercent(0);
+    setUploadStage('idle');
+    setIsPreviewPlaying(true);
+    setIsPreviewMuted(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -288,6 +295,7 @@ export function PublishModal({
         caption,
         duration: finalDuration,
         linkUrl: linkValidation.normalized,
+        allowDownload,
       });
 
       onPublished(newVideo);
@@ -489,6 +497,31 @@ export function PublishModal({
                   {linkValidation.error}
                 </p>
               )}
+            </div>
+
+            {/* Per-video download permission toggle */}
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-black/45 px-3.5 py-2.5 ring-1 ring-white/14 backdrop-blur-md">
+              <span className="flex items-center gap-2 text-xs font-medium text-white/90">
+                <Download className="h-3.5 w-3.5 text-[#e24a98]" />
+                <span>Autoriser le téléchargement</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={allowDownload}
+                aria-label="Autoriser le téléchargement de cette vidéo"
+                disabled={uploading}
+                onClick={() => setAllowDownload((v) => !v)}
+                className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50 ${
+                  allowDownload ? 'bg-brand-gradient' : 'bg-white/20'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform ${
+                    allowDownload ? 'translate-x-5' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
             </div>
 
             {errorMsg && (

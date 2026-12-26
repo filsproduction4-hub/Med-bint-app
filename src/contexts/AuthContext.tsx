@@ -130,6 +130,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             data.pendingWithdrawalId
               ? data.pendingWithdrawalId
               : null,
+          allowDownloads:
+            data.allowDownloads === undefined
+              ? true
+              : Boolean(data.allowDownloads),
         });
       },
       (error) => {

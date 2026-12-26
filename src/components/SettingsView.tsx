@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Ban,
   ChevronRight,
+  Download,
   FileText,
   Loader2,
   LogOut,
@@ -11,12 +12,13 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   deleteAccountCompletely,
   reauthenticateUserForDeletion,
   unblockUser,
 } from '../services/moderationService';
+import { updateUserDownloadSetting } from '../services/userService';
 import type { BlockedUser, UserProfile } from '../types';
 import { getReadableErrorMessageFR } from '../utils/errorMessages';
 import { LegalPageModal, type LegalPageType } from './LegalPageModal';
@@ -51,11 +53,44 @@ export function SettingsView({
   const [screen, setScreen] = useState<SettingsScreen>('main');
   const [legalPage, setLegalPage] = useState<LegalPageType | null>(null);
   const [unblockingId, setUnblockingId] = useState<string | null>(null);
+  const [allowDownloads, setAllowDownloads] = useState<boolean>(
+    profile?.allowDownloads ?? true
+  );
+  const [savingDownloadPref, setSavingDownloadPref] = useState(false);
 
   const [deleteStep, setDeleteStep] = useState<DeleteStep>('closed');
   const [password, setPassword] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAllowDownloads(profile?.allowDownloads ?? true);
+  }, [profile?.allowDownloads]);
+
+  const handleToggleAllowDownloads = async () => {
+    if (savingDownloadPref) return;
+    const nextValue = !allowDownloads;
+    setAllowDownloads(nextValue);
+    setSavingDownloadPref(true);
+    try {
+      await updateUserDownloadSetting(firebaseUser.uid, nextValue);
+      onNotify(
+        nextValue
+          ? 'Téléchargements autorisés sur tes vidéos'
+          : 'Téléchargements désactivés sur tes vidéos'
+      );
+    } catch (err) {
+      setAllowDownloads(!nextValue);
+      onNotify(
+        getReadableErrorMessageFR(
+          err,
+          'Impossible de mettre à jour ce réglage.'
+        )
+      );
+    } finally {
+      setSavingDownloadPref(false);
+    }
+  };
 
   const usesPassword = firebaseUser.providerData.some(
     (p) => p.providerId === 'password'
@@ -191,6 +226,37 @@ export function SettingsView({
                   <ChevronRight className="h-4 w-4 text-white/40" />
                 </span>
               </button>
+
+              <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                <div className="flex min-w-0 items-start gap-3">
+                  <Download className="mt-0.5 h-4 w-4 shrink-0 text-white/65" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-white">
+                      Autoriser le téléchargement de mes vidéos
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-white/50">
+                      Les spectateurs peuvent enregistrer tes vidéos avec le logo Med-bint.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowDownloads}
+                  aria-label="Autoriser le téléchargement de mes vidéos"
+                  disabled={savingDownloadPref}
+                  onClick={() => void handleToggleAllowDownloads()}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3D47] disabled:opacity-60 ${
+                    allowDownloads ? 'bg-brand-gradient' : 'bg-white/20'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                      allowDownloads ? 'translate-x-5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
 
               <PWAInstallPrompt variant="row" />
             </div>

@@ -68,6 +68,7 @@ export interface VideoItem {
   destinationUrl?: string;
   linkUrl?: string;
   linkClicks?: number;
+  allowDownload?: boolean;
 }
 
 export interface SponsoredCampaign {
@@ -213,5 +214,6 @@ export interface UserProfile {
   watchHours: number;
   withdrawalsUnlocked: boolean;
   pendingWithdrawalId?: string | null;
+  allowDownloads?: boolean;
 }
 

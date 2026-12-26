@@ -327,6 +327,8 @@ function mapFirestoreVideoDoc(id: string, data: Record<string, unknown>): VideoI
     boostedUntil: toDate(data.boostedUntil),
     linkUrl: String(data.linkUrl ?? ''),
     linkClicks: Number(data.linkClicks ?? 0) || 0,
+    allowDownload:
+      data.allowDownload === undefined ? true : Boolean(data.allowDownload),
   };
 }
 
@@ -337,6 +339,7 @@ export async function createPublishedVideoDoc(params: {
   caption: string;
   duration: number;
   linkUrl?: string;
+  allowDownload?: boolean;
 }): Promise<VideoItem> {
   const { profile, videoUrl, thumbnailUrl } = params;
   const caption = params.caption.trim().slice(0, MAX_CAPTION_LENGTH);
@@ -350,6 +353,7 @@ export async function createPublishedVideoDoc(params: {
       linkCheck.error || 'Lien invalide : il doit commencer par https://'
     );
   }
+  const allowDownload = params.allowDownload ?? true;
 
   const videosCol = collection(db, 'videos');
   const videoRef = doc(videosCol);
@@ -379,6 +383,7 @@ export async function createPublishedVideoDoc(params: {
     boostedUntil: null,
     linkUrl: linkCheck.normalized,
     linkClicks: 0,
+    allowDownload,
   };
 
   try {

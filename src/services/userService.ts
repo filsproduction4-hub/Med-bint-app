@@ -1,10 +1,15 @@
 import type { User } from 'firebase/auth';
 import {
+  collection,
   doc,
   getDoc,
+  getDocs,
+  limit,
+  query,
   serverTimestamp,
   Timestamp,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -60,6 +65,8 @@ function mapDocToProfile(data: Record<string, unknown>): UserProfile {
       typeof data.pendingWithdrawalId === 'string' && data.pendingWithdrawalId
         ? data.pendingWithdrawalId
         : null,
+    allowDownloads:
+      data.allowDownloads === undefined ? true : Boolean(data.allowDownloads),
   };
 }
 
@@ -129,6 +136,7 @@ export async function createUserProfileAtomic(
     pointsFils: 0,
     watchHours: 0,
     withdrawalsUnlocked: false,
+    allowDownloads: true,
   });
 
   batch.set(usernameRef, {
@@ -172,6 +180,7 @@ export async function createUserProfileAtomic(
     pointsFils: 0,
     watchHours: 0,
     withdrawalsUnlocked: false,
+    allowDownloads: true,
   };
 }
 
@@ -241,6 +250,37 @@ export async function updateUserProfileFields(
   }
 
   return fetchUserProfile(uid);
+}
+
+export async function updateUserDownloadSetting(
+  uid: string,
+  allowDownloads: boolean
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      allowDownloads,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  // Apply the creator's general preference to their existing videos (max 50 per list rule)
+  try {
+    const videosSnap = await getDocs(
+      query(collection(db, 'videos'), where('authorId', '==', uid), limit(50))
+    );
+    if (!videosSnap.empty) {
+      const batch = writeBatch(db);
+      videosSnap.docs.forEach((videoDoc) => {
+        batch.update(videoDoc.ref, { allowDownload: allowDownloads });
+      });
+      await batch.commit();
+    }
+  } catch (err) {
+    console.warn('Could not sync allowDownload across existing videos:', err);
+  }
 }
 
 export function getAuthErrorMessageFR(error: unknown): string {

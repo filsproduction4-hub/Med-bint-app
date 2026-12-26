@@ -76,6 +76,10 @@
         "pendingWithdrawalId": {
           "type": "string",
           "description": "ID de la demande de retrait en attente (null si aucune demande en cours)."
+        },
+        "allowDownloads": {
+          "type": "boolean",
+          "description": "Préférence générale du créateur autorisant le téléchargement de ses vidéos (true par défaut)."
         }
       },
       "required": [
@@ -223,6 +227,10 @@
         "linkClicks": {
           "type": "number",
           "description": "Compteur de clics sur le lien externe (initialisé à 0)."
+        },
+        "allowDownload": {
+          "type": "boolean",
+          "description": "Autorise le téléchargement de cette vidéo par les autres utilisateurs (true par défaut)."
         }
       },
       "required": [

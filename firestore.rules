@@ -90,7 +90,8 @@ service cloud.firestore {
           'lastPointEventId',
           'lastFollowId',
           'lastViewVideoId',
-          'pendingWithdrawalId'
+          'pendingWithdrawalId',
+          'allowDownloads'
         ])
         && data.uid is string
         && data.uid == userId
@@ -119,7 +120,8 @@ service cloud.firestore {
         && (!('lastPointEventId' in data) || isValidId(data.lastPointEventId))
         && (!('lastFollowId' in data) || isValidId(data.lastFollowId))
         && (!('lastViewVideoId' in data) || isValidId(data.lastViewVideoId))
-        && (!('pendingWithdrawalId' in data) || data.pendingWithdrawalId == null || isValidId(data.pendingWithdrawalId));
+        && (!('pendingWithdrawalId' in data) || data.pendingWithdrawalId == null || isValidId(data.pendingWithdrawalId))
+        && (!('allowDownloads' in data) || data.allowDownloads is bool);
     }
 
     // Validation blueprint for UsernameClaim
@@ -175,7 +177,8 @@ service cloud.firestore {
           'sponsored',
           'boostedUntil',
           'linkUrl',
-          'linkClicks'
+          'linkClicks',
+          'allowDownload'
         ])
         && data.authorId is string
         && isValidUsername(data.authorUsername)
@@ -208,7 +211,8 @@ service cloud.firestore {
         && data.sponsored is bool
         && (data.boostedUntil == null || data.boostedUntil is timestamp)
         && (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 500 && (data.linkUrl == '' || data.linkUrl.matches('^https://.*'))))
-        && (!('linkClicks' in data) || (data.linkClicks is int && data.linkClicks >= 0));
+        && (!('linkClicks' in data) || (data.linkClicks is int && data.linkClicks >= 0))
+        && (!('allowDownload' in data) || data.allowDownload is bool);
     }
 
     function isValidUserLikeDoc(data, userId, videoId) {
@@ -922,6 +926,23 @@ service cloud.firestore {
               )
             )
           )
+          // Action 9: Owner updates allowDownloads preference
+          || (
+            request.auth.uid == userId
+            && 'allowDownloads' in incoming()
+            && incoming().allowDownloads is bool
+            && incoming().followersCount == existing().followersCount
+            && incoming().followingCount == existing().followingCount
+            && incoming().likesReceived == existing().likesReceived
+            && incoming().pointsFils == existing().pointsFils
+            && incoming().balanceCfa == existing().balanceCfa
+            && incoming().watchHours == existing().watchHours
+            && incoming().withdrawalsUnlocked == existing().withdrawalsUnlocked
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'allowDownloads',
+              'updatedAt'
+            ])
+          )
         );
 
       allow delete: if isSignedIn()
@@ -1257,6 +1278,17 @@ service cloud.firestore {
               existing().boostedUntil == null
               || incoming().boostedUntil > existing().boostedUntil
             )
+          )
+          // Action: Creator toggles allowDownload on their own video
+          || (
+            request.auth.uid == existing().authorId
+            && 'allowDownload' in incoming()
+            && incoming().allowDownload is bool
+            && incoming().boostedUntil == existing().boostedUntil
+            && incoming().viewsCount == existing().viewsCount
+            && incoming().totalWatchSeconds == existing().totalWatchSeconds
+            && incoming().earningsCfa == existing().earningsCfa
+            && incoming().diff(existing()).affectedKeys().hasOnly(['allowDownload'])
           )
         );
 

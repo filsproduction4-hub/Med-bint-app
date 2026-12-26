@@ -69,6 +69,7 @@ import {
   readDeviceSeenVideoIds,
   sortChronologicalDesc,
 } from './utils/forYouRanking';
+import { downloadVideoWithMedBintOutro } from './utils/videoDownload';
 import type {
   BlockedUser,
   CommentItem,
@@ -131,10 +132,15 @@ export default function App() {
   const pendingActionRef = useRef<(() => void) | null>(null);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [downloadingState, setDownloadingState] = useState<{
+    videoId: string;
+    progress: number;
+  } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const feedRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const downloadBusyRef = useRef(false);
   const likeBusyRef = useRef<Set<string>>(new Set());
   const bookmarkBusyRef = useRef<Set<string>>(new Set());
   const followBusyRef = useRef<Set<string>>(new Set());
@@ -1108,6 +1114,37 @@ export default function App() {
     [recordVideoShare, showToast]
   );
 
+  const handleDownloadVideo = useCallback(
+    (video: VideoItem) => {
+      if (video.isSponsored || !video.videoUrl) return;
+      const isOwner = Boolean(user && video.authorId && video.authorId === user.uid);
+      const isAllowed = isOwner || (video.allowDownload ?? true);
+      if (!isAllowed) {
+        showToast('Téléchargement désactivé par le créateur');
+        return;
+      }
+      if (downloadBusyRef.current) {
+        showToast('Un téléchargement est déjà en cours');
+        return;
+      }
+      downloadBusyRef.current = true;
+      setDownloadingState({ videoId: video.id, progress: 5 });
+
+      void downloadVideoWithMedBintOutro({
+        videoUrl: video.videoUrl,
+        username: video.username,
+        videoId: video.id,
+        onProgress: (pct) => {
+          setDownloadingState({ videoId: video.id, progress: pct });
+        },
+      }).finally(() => {
+        downloadBusyRef.current = false;
+        setDownloadingState(null);
+      });
+    },
+    [user, showToast]
+  );
+
   const handleWatchProgress = useCallback(
     (video: VideoItem, addedSeconds: number) => {
       // Sponsored ad view: separate counter, zero earnings, zero Points Fils
@@ -1508,6 +1545,17 @@ export default function App() {
                     'Connecte-toi pour partager cette vidéo.',
                     () => handleShareVideo(video)
                   )
+                }
+                onDownload={
+                  !video.isSponsored && video.videoUrl
+                    ? () => handleDownloadVideo(video)
+                    : undefined
+                }
+                isDownloading={downloadingState?.videoId === video.id}
+                downloadProgress={
+                  downloadingState?.videoId === video.id
+                    ? downloadingState.progress
+                    : 0
                 }
                 onReport={
                   !video.isSponsored && !isOwnVideo

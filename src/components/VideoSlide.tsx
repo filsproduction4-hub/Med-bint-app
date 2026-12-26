@@ -24,6 +24,9 @@ interface VideoSlideProps {
   onToggleSubscribe: () => void;
   onOpenComments: () => void;
   onOpenShare: () => void;
+  onDownload?: () => void;
+  isDownloading?: boolean;
+  downloadProgress?: number;
   onReport?: () => void;
   onOpenAuthorProfile?: () => void;
   onLinkClick?: () => void;
@@ -50,6 +53,9 @@ export function VideoSlide({
   onToggleSubscribe,
   onOpenComments,
   onOpenShare,
+  onDownload,
+  isDownloading = false,
+  downloadProgress = 0,
   onReport,
   onOpenAuthorProfile,
   onLinkClick,
@@ -307,6 +313,9 @@ export function VideoSlide({
             onBookmark={onToggleBookmark}
             shareCount={video.shares}
             onShare={onOpenShare}
+            onDownload={onDownload}
+            isDownloading={isDownloading}
+            downloadProgress={downloadProgress}
             onReport={onReport}
             likePulseKey={likePulseKey}
           />
