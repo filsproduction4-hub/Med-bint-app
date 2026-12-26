@@ -36,7 +36,6 @@ import {
   subscribeCampaigns,
   updateCampaignCounter,
 } from './services/adService';
-import { isVideoBoostActive } from './services/boostService';
 import {
   addVideoCommentAtomic,
   deleteVideoCommentAtomic,
@@ -64,6 +63,12 @@ import {
 import { getAuthErrorMessageFR } from './services/userService';
 import { subscribePublishedVideos } from './services/videoService';
 import { getReadableErrorMessageFR } from './utils/errorMessages';
+import {
+  buildForYouOrder,
+  markVideoSeenOnDevice,
+  readDeviceSeenVideoIds,
+  sortChronologicalDesc,
+} from './utils/forYouRanking';
 import type {
   BlockedUser,
   CommentItem,
@@ -85,6 +90,8 @@ export default function App() {
   const [campaigns, setCampaigns] = useState<SponsoredCampaign[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [activeTab, setActiveTab] = useState<TabId>('home');
+  const [homeFeedMode, setHomeFeedMode] = useState<'for-you' | 'following'>('for-you');
+  const [forYouOrderIds, setForYouOrderIds] = useState<string[]>([]);
   const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const [isOrbOpen, setIsOrbOpen] = useState(false);
@@ -94,6 +101,7 @@ export default function App() {
   const [followingAuthorIds, setFollowingAuthorIds] = useState<Set<string>>(
     () => new Set()
   );
+  const [interactionsReady, setInteractionsReady] = useState(false);
 
   const [commentsOpenFor, setCommentsOpenFor] = useState<string | null>(null);
   const [activeComments, setActiveComments] = useState<CommentItem[]>([]);
@@ -131,7 +139,8 @@ export default function App() {
   const bookmarkBusyRef = useRef<Set<string>>(new Set());
   const followBusyRef = useRef<Set<string>>(new Set());
   const viewedCampaignsRef = useRef<Set<string>>(new Set());
-  const boostOrderRef = useRef<Map<string, number>>(new Map());
+  const initialCatalogIdsRef = useRef<Set<string>>(new Set());
+  const pendingScrollVideoIdRef = useRef<string | null>(null);
   const prevActiveVideoRef = useRef<{ id: string; index: number } | null>(null);
   const prevFeedIdsRef = useRef<string[]>([]);
 
@@ -176,29 +185,74 @@ export default function App() {
     [videos, blockedUserIds]
   );
 
-  // Put active boosted videos first (shuffled stably among themselves), then normal videos,
-  // and interleave active sponsored campaigns every 8 organic videos (no gaps if none).
-  const feedItems = useMemo(() => {
-    const activeBoosted: VideoItem[] = [];
-    const regular: VideoItem[] = [];
-    const orderMap = boostOrderRef.current;
-
-    for (const video of visibleVideos) {
-      if (!video.isSponsored && isVideoBoostActive(video, nowMs)) {
-        if (!orderMap.has(video.id)) {
-          orderMap.set(video.id, Math.random());
-        }
-        activeBoosted.push(video);
-      } else {
-        regular.push(video);
-      }
+  // Recompute "Pour toi" ranking at session start (or while splash screen is visible),
+  // then keep session order stable while applying real-time deletions, blocks & newly arriving videos.
+  useEffect(() => {
+    if (visibleVideos.length === 0) {
+      setForYouOrderIds([]);
+      initialCatalogIdsRef.current = new Set();
+      return;
     }
 
-    activeBoosted.sort(
-      (a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0)
-    );
+    const visibleIds = new Set(visibleVideos.map((v) => v.id));
 
-    const orderedVideos = [...activeBoosted, ...regular];
+    if (splashPhase === 'visible' || forYouOrderIds.length === 0) {
+      const ranked = buildForYouOrder({
+        videos: visibleVideos,
+        followingAuthorIds,
+        deviceSeenIds: readDeviceSeenVideoIds(),
+        nowMs: Date.now(),
+      });
+      initialCatalogIdsRef.current = visibleIds;
+      setForYouOrderIds(ranked.map((v) => v.id));
+      return;
+    }
+
+    setForYouOrderIds((prevIds) => {
+      const kept = prevIds.filter((id) => visibleIds.has(id));
+      const keptSet = new Set(kept);
+      const newlyPublished: string[] = [];
+
+      for (const v of visibleVideos) {
+        if (!keptSet.has(v.id) && !initialCatalogIdsRef.current.has(v.id)) {
+          newlyPublished.push(v.id);
+          initialCatalogIdsRef.current.add(v.id);
+        }
+      }
+
+      if (kept.length === prevIds.length && newlyPublished.length === 0) {
+        return prevIds;
+      }
+      return [...kept, ...newlyPublished];
+    });
+  }, [visibleVideos, followingAuthorIds, splashPhase, forYouOrderIds.length]);
+
+  // "Pour toi" uses ranked mix + interleaved sponsored ads;
+  // "Suivis" stays purely chronological (newest first) as requested.
+  const feedItems = useMemo(() => {
+    if (homeFeedMode === 'following') {
+      const followed = visibleVideos.filter(
+        (v) =>
+          v.isPublished &&
+          !v.isSponsored &&
+          v.authorId &&
+          followingAuthorIds.has(v.authorId)
+      );
+      return sortChronologicalDesc(followed);
+    }
+
+    let orderedVideos: VideoItem[];
+    try {
+      const byId = new Map(visibleVideos.map((v) => [v.id, v]));
+      const fromOrder = forYouOrderIds
+        .map((id) => byId.get(id))
+        .filter((v): v is VideoItem => Boolean(v));
+      orderedVideos =
+        fromOrder.length > 0 ? fromOrder : sortChronologicalDesc(visibleVideos);
+    } catch {
+      orderedVideos = sortChronologicalDesc(visibleVideos);
+    }
+
     if (activeCampaigns.length === 0) return orderedVideos;
 
     const result: VideoItem[] = [];
@@ -212,7 +266,13 @@ export default function App() {
       }
     });
     return result;
-  }, [visibleVideos, activeCampaigns, nowMs]);
+  }, [
+    homeFeedMode,
+    visibleVideos,
+    forYouOrderIds,
+    followingAuthorIds,
+    activeCampaigns,
+  ]);
 
   const activeVideo = feedItems[activeIndex] ?? feedItems[0] ?? null;
 
@@ -359,21 +419,26 @@ export default function App() {
   // Load follows and subscribe in real time to likes & bookmarks for the signed-in user
   useEffect(() => {
     const uid = user?.uid;
+    setForYouOrderIds([]);
     if (!uid) {
       setLikedIds(new Set());
       setBookmarkedIds(new Set());
       setFollowingAuthorIds(new Set());
+      setInteractionsReady(true);
       return;
     }
 
     let active = true;
+    setInteractionsReady(false);
     loadUserInteractions(uid)
       .then((state) => {
         if (!active) return;
         setFollowingAuthorIds(state.followingAuthorIds);
+        setInteractionsReady(true);
       })
       .catch((err) => {
         console.error('Could not load user interactions:', err);
+        if (active) setInteractionsReady(true);
       });
 
     const unsubLikes = subscribeUserLikes(uid, (nextLikes) => {
@@ -391,6 +456,25 @@ export default function App() {
       unsubBookmarks();
     };
   }, [user?.uid]);
+
+  // Remember seen videos on device only (localStorage) for future sessions without affecting Firestore
+  useEffect(() => {
+    if (
+      splashPhase === 'visible' ||
+      activeTab !== 'home' ||
+      homeFeedMode !== 'for-you' ||
+      !activeVideo ||
+      !activeVideo.isPublished ||
+      activeVideo.isSponsored
+    ) {
+      return;
+    }
+    const videoId = activeVideo.id;
+    const timer = window.setTimeout(() => {
+      markVideoSeenOnDevice(videoId);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [activeVideo?.id, activeVideo?.isPublished, activeVideo?.isSponsored, activeTab, homeFeedMode, splashPhase]);
 
   // Live subscription to the signed-in user's blocked users list
   useEffect(() => {
@@ -1095,14 +1179,40 @@ export default function App() {
     }
   };
 
+  const handleSwitchHomeFeedMode = (nextMode: 'for-you' | 'following') => {
+    if (nextMode === homeFeedMode) return;
+    setHomeFeedMode(nextMode);
+    setIsPaused(false);
+    setIsOrbOpen(false);
+    setActiveIndex(0);
+    prevActiveVideoRef.current = null;
+    window.requestAnimationFrame(() => {
+      if (feedRef.current) {
+        feedRef.current.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    });
+  };
+
+  useEffect(() => {
+    const targetId = pendingScrollVideoIdRef.current;
+    if (!targetId || activeTab !== 'home' || homeFeedMode !== 'for-you') return;
+    const idx = feedItems.findIndex((v) => v.id === targetId);
+    if (idx === -1) return;
+    pendingScrollVideoIdRef.current = null;
+    window.requestAnimationFrame(() => {
+      scrollToIndex(idx);
+    });
+  }, [feedItems, activeTab, homeFeedMode, scrollToIndex]);
+
   const handleOpenVideoFromGrid = (videoId: string) => {
-    const idx = feedItems.findIndex((v) => v.id === videoId);
+    pendingScrollVideoIdRef.current = videoId;
+    setHomeFeedMode('for-you');
     setActiveTab('home');
-    if (idx !== -1) {
-      window.requestAnimationFrame(() => {
-        scrollToIndex(idx);
-      });
-    }
+    setForYouOrderIds((prev) => {
+      if (prev.includes(videoId)) return prev;
+      initialCatalogIdsRef.current.add(videoId);
+      return [videoId, ...prev];
+    });
   };
 
   const commentsVideo = useMemo(
@@ -1190,7 +1300,11 @@ export default function App() {
   return (
     <div className="relative flex h-[100dvh] w-full items-center justify-center overflow-hidden bg-[#050507] text-white">
       <SplashScreen
-        isAppReady={authReady && !videosLoading && (!user || !profileLoading)}
+        isAppReady={
+          authReady &&
+          !videosLoading &&
+          (!user || (!profileLoading && interactionsReady))
+        }
         onPhaseChange={setSplashPhase}
       />
       {/* Desktop-only ambient atmospheric wing background */}
@@ -1240,24 +1354,64 @@ export default function App() {
       <main className="relative h-[100dvh] w-full overflow-hidden bg-[#050507] md:w-[min(100vw,calc(100dvh*9/16))] md:shadow-[0_0_80px_rgba(0,0,0,0.85)]">
         {/* Minimal floating top overlay for feed (no opaque bar!) */}
         {activeTab === 'home' && (
-          <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between px-4 pt-safe md:absolute">
-            <div className="flex items-center gap-2.5 drop-shadow-[0_1px_10px_rgba(0,0,0,0.65)]">
+          <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-4 pt-safe md:absolute">
+            <div className="flex items-center gap-2 drop-shadow-[0_1px_10px_rgba(0,0,0,0.65)]">
               <img
                 src="/assets/aistudio/IMG-20261226-WA1341_bae99191.jpg"
                 alt="Logo Med-bint"
                 className="h-8 w-8 aspect-square shrink-0 rounded-lg bg-[#050507] object-contain ring-1 ring-white/15"
               />
               <div className="flex flex-col leading-tight">
-                <span className="font-display text-[17px] font-bold tracking-tight text-white">
+                <span className="font-display text-[15px] font-bold tracking-tight text-white">
                   Med-bint
                 </span>
-                <span className="text-[10px] font-medium tracking-wide text-white/70">
+                <span className="hidden text-[9px] font-medium tracking-wide text-white/70 min-[420px]:block">
                   par Filsproduction
                 </span>
               </div>
             </div>
 
-            {feedItems.length > 0 && (
+            <nav
+              aria-label="Sélection du fil"
+              className="pointer-events-auto flex items-center gap-4 drop-shadow-[0_1px_10px_rgba(0,0,0,0.7)]"
+            >
+              <button
+                type="button"
+                onClick={() => handleSwitchHomeFeedMode('following')}
+                className={`relative py-1.5 text-[14px] whitespace-nowrap transition-colors focus-visible:outline-none ${
+                  homeFeedMode === 'following'
+                    ? 'font-semibold text-white'
+                    : 'font-medium text-white/60 hover:text-white/85'
+                }`}
+              >
+                Suivis
+                {homeFeedMode === 'following' && (
+                  <span
+                    aria-hidden="true"
+                    className="bg-brand-gradient absolute inset-x-1 -bottom-0.5 h-[2.5px] rounded-full"
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchHomeFeedMode('for-you')}
+                className={`relative py-1.5 text-[14px] whitespace-nowrap transition-colors focus-visible:outline-none ${
+                  homeFeedMode === 'for-you'
+                    ? 'font-semibold text-white'
+                    : 'font-medium text-white/60 hover:text-white/85'
+                }`}
+              >
+                Pour toi
+                {homeFeedMode === 'for-you' && (
+                  <span
+                    aria-hidden="true"
+                    className="bg-brand-gradient absolute inset-x-1 -bottom-0.5 h-[2.5px] rounded-full"
+                  />
+                )}
+              </button>
+            </nav>
+
+            {feedItems.length > 0 ? (
               <button
                 type="button"
                 onClick={() => {
@@ -1268,7 +1422,7 @@ export default function App() {
                   });
                 }}
                 aria-label={isMuted ? 'Activer le son' : 'Couper le son'}
-                className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition-colors hover:bg-black/55 active:scale-92 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3D47]"
+                className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition-colors hover:bg-black/55 active:scale-92 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3D47]"
               >
                 {isMuted ? (
                   <VolumeX className="h-5 w-5" strokeWidth={2} />
@@ -1276,6 +1430,8 @@ export default function App() {
                   <Volume2 className="h-5 w-5 text-[#FF3D47]" strokeWidth={2} />
                 )}
               </button>
+            ) : (
+              <div className="h-11 w-11 shrink-0" aria-hidden="true" />
             )}
           </div>
         )}
@@ -1407,6 +1563,41 @@ export default function App() {
               <div className="flex flex-col items-center gap-4">
                 <MedBintLogo size="md" showWordmark showSignature centered />
                 <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/15 border-t-[#C9187B]" />
+              </div>
+            ) : homeFeedMode === 'following' ? (
+              <div className="flex max-w-xs flex-col items-center">
+                <MedBintLogo size="lg" showWordmark showSignature centered />
+                <p className="mt-6 text-sm leading-relaxed text-white/75">
+                  {!user
+                    ? 'Connecte-toi pour voir les vidéos des créateurs que tu suis.'
+                    : 'Aucune vidéo de tes abonnements pour le moment.'}
+                </p>
+                <div className="mt-6 flex flex-col gap-2.5 w-full">
+                  {!user && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        promptAuth(
+                          'Connecte-toi pour retrouver les créateurs que tu suis.'
+                        )
+                      }
+                      className="min-h-[48px] rounded-2xl bg-brand-gradient px-7 text-sm font-semibold text-white shadow-brand-glow transition-transform hover:brightness-110 active:scale-97 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    >
+                      Se connecter
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchHomeFeedMode('for-you')}
+                    className={`min-h-[46px] rounded-2xl px-7 text-sm font-semibold transition-transform active:scale-97 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                      !user
+                        ? 'bg-white/10 text-white hover:bg-white/15'
+                        : 'bg-brand-gradient text-white shadow-brand-glow hover:brightness-110'
+                    }`}
+                  >
+                    Découvrir Pour toi
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="flex max-w-xs flex-col items-center">
@@ -1635,10 +1826,16 @@ export default function App() {
           onClose={() => setCreateOpen(false)}
           onPublished={(newVideo) => {
             setCreateOpen(false);
+            initialCatalogIdsRef.current.add(newVideo.id);
             setVideos((prev) => [
               newVideo,
               ...prev.filter((v) => v.id !== newVideo.id),
             ]);
+            setForYouOrderIds((prev) => [
+              newVideo.id,
+              ...prev.filter((id) => id !== newVideo.id),
+            ]);
+            setHomeFeedMode('for-you');
             setActiveTab('home');
             setIsPaused(false);
             setIsOrbOpen(false);
