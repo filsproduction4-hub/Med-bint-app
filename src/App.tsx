@@ -20,6 +20,7 @@ import {
 import { DiscoverView, ProfileView } from './components/SecondaryViews';
 import { SettingsView } from './components/SettingsView';
 import { ShareSheet } from './components/ShareSheet';
+import { SplashScreen } from './components/SplashScreen';
 import { VideoSlide } from './components/VideoSlide';
 import { WalletView } from './components/WalletView';
 import { isAdminEmail } from './config/admin';
@@ -73,9 +74,12 @@ import type {
 } from './types';
 
 export default function App() {
-  const { user, profile, profileLoading, signInWithGoogle, signOutUser } =
+  const { user, profile, authReady, profileLoading, signInWithGoogle, signOutUser } =
     useAuth();
 
+  const [splashPhase, setSplashPhase] = useState<'visible' | 'exiting' | 'done'>(
+    'visible'
+  );
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [videosLoading, setVideosLoading] = useState(true);
   const [campaigns, setCampaigns] = useState<SponsoredCampaign[]>([]);
@@ -1168,6 +1172,7 @@ export default function App() {
   }, [commentsVideo, activeComments, blockedUserIds]);
 
   const isFeedActuallyPlaying =
+    splashPhase !== 'visible' &&
     activeTab === 'home' &&
     !isPaused &&
     !commentsOpenFor &&
@@ -1184,6 +1189,10 @@ export default function App() {
 
   return (
     <div className="relative flex h-[100dvh] w-full items-center justify-center overflow-hidden bg-[#050507] text-white">
+      <SplashScreen
+        isAppReady={authReady && !videosLoading && (!user || !profileLoading)}
+        onPhaseChange={setSplashPhase}
+      />
       {/* Desktop-only ambient atmospheric wing background */}
       <div
         aria-hidden="true"

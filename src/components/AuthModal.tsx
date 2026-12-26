@@ -9,6 +9,7 @@ import {
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { MedBintLogo } from './MedBintLogo';
+import { PWAInstallPrompt } from './PWAInstallPrompt';
 import {
   getAuthErrorMessageFR,
   isUsernameAvailable,
@@ -299,10 +300,14 @@ export function AuthModal({
               </button>
             </div>
 
+            <div className="mt-3 w-full">
+              <PWAInstallPrompt />
+            </div>
+
             <button
               type="button"
               onClick={onClose}
-              className="mt-4 flex h-11 min-w-[120px] items-center justify-center rounded-xl text-sm font-medium text-white/60 hover:text-white transition-colors"
+              className="mt-3 flex h-11 min-w-[120px] items-center justify-center rounded-xl text-sm font-medium text-white/60 hover:text-white transition-colors"
             >
               Plus tard
             </button>
@@ -498,10 +503,14 @@ export function AuthModal({
               </button>
             </form>
 
+            <div className="mt-3">
+              <PWAInstallPrompt />
+            </div>
+
             <button
               type="button"
               onClick={onClose}
-              className="mt-3 flex h-10 w-full items-center justify-center text-xs font-medium text-white/55 hover:text-white transition-colors"
+              className="mt-2 flex h-10 w-full items-center justify-center text-xs font-medium text-white/55 hover:text-white transition-colors"
             >
               Plus tard
             </button>

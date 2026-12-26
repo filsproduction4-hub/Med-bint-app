@@ -20,6 +20,7 @@ import {
 import type { BlockedUser, UserProfile } from '../types';
 import { getReadableErrorMessageFR } from '../utils/errorMessages';
 import { LegalPageModal, type LegalPageType } from './LegalPageModal';
+import { PWAInstallPrompt } from './PWAInstallPrompt';
 
 interface SettingsViewProps {
   firebaseUser: User;
@@ -190,6 +191,8 @@ export function SettingsView({
                   <ChevronRight className="h-4 w-4 text-white/40" />
                 </span>
               </button>
+
+              <PWAInstallPrompt variant="row" />
             </div>
 
             <div className="overflow-hidden rounded-2xl bg-[#111116] ring-1 ring-white/10 divide-y divide-white/8">

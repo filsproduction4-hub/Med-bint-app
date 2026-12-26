@@ -21,6 +21,7 @@ import type { UserProfile, VideoItem } from '../types';
 import { formatCountFR } from '../utils/format';
 import { formatFrancsFR } from '../utils/monetization';
 import { MedBintLogo } from './MedBintLogo';
+import { PWAInstallPrompt } from './PWAInstallPrompt';
 
 interface DiscoverViewProps {
   videos: VideoItem[];
@@ -278,6 +279,8 @@ export function ProfileView({
               <Mail className="h-5 w-5" />
               <span>Continuer avec un e-mail</span>
             </button>
+
+            <PWAInstallPrompt />
           </div>
         </div>
       </div>
@@ -467,6 +470,10 @@ export function ProfileView({
               <span>Admin</span>
             </button>
           )}
+
+          <div className="mt-2.5 w-full max-w-[360px]">
+            <PWAInstallPrompt />
+          </div>
         </div>
 
         {/* Tabs */}

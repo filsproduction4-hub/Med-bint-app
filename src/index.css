@@ -159,12 +159,32 @@
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.bottom-safe-splash {
+  bottom: max(2.25rem, env(safe-area-inset-bottom));
+}
+
+@keyframes splash-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-splash-in {
+  animation: splash-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-heart-burst,
   .animate-play-flash,
   .animate-sheet-up,
   .animate-toast-in,
-  .animate-like-pop {
+  .animate-like-pop,
+  .animate-splash-in {
     animation-duration: 0.01ms !important;
   }
 }
