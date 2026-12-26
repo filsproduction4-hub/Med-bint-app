@@ -1,0 +1,18 @@
+{
+  "name": "Med-bint",
+  "short_name": "Med-bint",
+  "description": "Découvrez des vidéos courtes verticales en plein écran sur Med-bint, par Filsproduction.",
+  "lang": "fr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050507",
+  "theme_color": "#050507",
+  "icons": [
+    {
+      "src": "/assets/aistudio/IMG-20261226-WA1341_bae99191.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

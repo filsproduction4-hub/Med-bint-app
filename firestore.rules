@@ -1,0 +1,1730 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared hardened primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'tanetyf@gmail.com';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(name) {
+      return name is string
+        && name.size() >= 3
+        && name.size() <= 24
+        && name.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function isValidPhotoUrl(url) {
+      return url is string
+        && url.size() <= 500
+        && (url == '' || url.matches('^https://.*'));
+    }
+
+    function isValidCloudinaryUrl(url) {
+      return url is string
+        && url.size() >= 10
+        && url.size() <= 600
+        && url.matches('^https://res\\.cloudinary\\.com/vlsr8a4a/.*');
+    }
+
+    // Validation blueprint for UserProfile (used on both create & update)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'displayName',
+          'photoURL',
+          'bio',
+          'createdAt',
+          'updatedAt',
+          'followersCount',
+          'followingCount',
+          'likesReceived',
+          'balanceCfa',
+          'pointsFils',
+          'watchHours',
+          'withdrawalsUnlocked'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'username',
+          'displayName',
+          'photoURL',
+          'bio',
+          'createdAt',
+          'updatedAt',
+          'followersCount',
+          'followingCount',
+          'likesReceived',
+          'balanceCfa',
+          'pointsFils',
+          'watchHours',
+          'withdrawalsUnlocked',
+          'lastPointEventId',
+          'lastFollowId',
+          'lastViewVideoId',
+          'pendingWithdrawalId'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidUsername(data.username)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && isValidPhotoUrl(data.photoURL)
+        && data.bio is string
+        && data.bio.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.followersCount is int
+        && data.followersCount >= 0
+        && data.followingCount is int
+        && data.followingCount >= 0
+        && data.likesReceived is int
+        && data.likesReceived >= 0
+        && data.balanceCfa is number
+        && data.balanceCfa >= 0
+        && data.pointsFils is int
+        && data.pointsFils >= 0
+        && data.watchHours is number
+        && data.watchHours >= 0
+        && data.withdrawalsUnlocked is bool
+        && (!('lastPointEventId' in data) || isValidId(data.lastPointEventId))
+        && (!('lastFollowId' in data) || isValidId(data.lastFollowId))
+        && (!('lastViewVideoId' in data) || isValidId(data.lastViewVideoId))
+        && (!('pendingWithdrawalId' in data) || data.pendingWithdrawalId == null || isValidId(data.pendingWithdrawalId));
+    }
+
+    // Validation blueprint for UsernameClaim
+    function isValidUsernameClaim(data, usernameId) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'createdAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && isValidUsername(data.username)
+        && data.username == usernameId
+        && data.createdAt is timestamp;
+    }
+
+    // Validation blueprint for Video documents
+    function isValidVideo(data) {
+      return data.keys().hasAll([
+          'authorId',
+          'authorUsername',
+          'authorDisplayName',
+          'authorPhotoURL',
+          'videoUrl',
+          'thumbnailUrl',
+          'caption',
+          'duration',
+          'createdAt',
+          'viewsCount',
+          'likesCount',
+          'commentsCount',
+          'bookmarksCount',
+          'sharesCount',
+          'totalWatchSeconds',
+          'earningsCfa',
+          'sponsored',
+          'boostedUntil'
+        ])
+        && data.keys().hasOnly([
+          'authorId',
+          'authorUsername',
+          'authorDisplayName',
+          'authorPhotoURL',
+          'videoUrl',
+          'thumbnailUrl',
+          'caption',
+          'duration',
+          'createdAt',
+          'viewsCount',
+          'likesCount',
+          'commentsCount',
+          'bookmarksCount',
+          'sharesCount',
+          'totalWatchSeconds',
+          'earningsCfa',
+          'sponsored',
+          'boostedUntil',
+          'linkUrl',
+          'linkClicks'
+        ])
+        && data.authorId is string
+        && isValidUsername(data.authorUsername)
+        && data.authorDisplayName is string
+        && data.authorDisplayName.size() >= 1
+        && data.authorDisplayName.size() <= 60
+        && isValidPhotoUrl(data.authorPhotoURL)
+        && isValidCloudinaryUrl(data.videoUrl)
+        && isValidCloudinaryUrl(data.thumbnailUrl)
+        && data.caption is string
+        && data.caption.size() <= 150
+        && data.duration is number
+        && data.duration > 0
+        && data.duration <= 30
+        && data.createdAt is timestamp
+        && data.viewsCount is int
+        && data.viewsCount >= 0
+        && data.likesCount is int
+        && data.likesCount >= 0
+        && data.commentsCount is int
+        && data.commentsCount >= 0
+        && data.bookmarksCount is int
+        && data.bookmarksCount >= 0
+        && data.sharesCount is int
+        && data.sharesCount >= 0
+        && data.totalWatchSeconds is number
+        && data.totalWatchSeconds >= 0
+        && data.earningsCfa is number
+        && data.earningsCfa >= 0
+        && data.sponsored is bool
+        && (data.boostedUntil == null || data.boostedUntil is timestamp)
+        && (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 500 && (data.linkUrl == '' || data.linkUrl.matches('^https://.*'))))
+        && (!('linkClicks' in data) || (data.linkClicks is int && data.linkClicks >= 0));
+    }
+
+    function isValidUserLikeDoc(data, userId, videoId) {
+      return data.keys().hasAll(['userId', 'videoId', 'authorId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'videoId', 'authorId', 'createdAt'])
+        && data.userId == userId
+        && data.videoId == videoId
+        && isValidId(data.authorId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserBookmarkDoc(data, userId, videoId) {
+      return data.keys().hasAll(['userId', 'videoId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'videoId', 'createdAt'])
+        && data.userId == userId
+        && data.videoId == videoId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFollowDoc(data, followId) {
+      return data.keys().hasAll(['followerId', 'followingId', 'createdAt'])
+        && data.keys().hasOnly(['followerId', 'followingId', 'createdAt'])
+        && isValidId(data.followerId)
+        && isValidId(data.followingId)
+        && data.followerId != data.followingId
+        && data.followerId == request.auth.uid
+        && followId == data.followerId + '_' + data.followingId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPointEvent(data) {
+      return data.keys().hasAll(['authorId', 'likerId', 'videoId', 'delta', 'createdAt'])
+        && data.keys().hasOnly(['authorId', 'likerId', 'videoId', 'delta', 'createdAt'])
+        && isValidId(data.authorId)
+        && isValidId(data.likerId)
+        && isValidId(data.videoId)
+        && data.likerId == request.auth.uid
+        && data.authorId != data.likerId
+        && (data.delta == 1 || data.delta == -1)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidComment(data, videoId) {
+      return data.keys().hasAll([
+          'videoId',
+          'authorId',
+          'authorUsername',
+          'authorPhotoURL',
+          'text',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'videoId',
+          'authorId',
+          'authorUsername',
+          'authorPhotoURL',
+          'text',
+          'createdAt'
+        ])
+        && data.videoId == videoId
+        && data.authorId == request.auth.uid
+        && isValidUsername(data.authorUsername)
+        && isValidPhotoUrl(data.authorPhotoURL)
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVideoViewDoc(data, videoId, viewerId) {
+      return data.keys().hasAll([
+          'userId',
+          'videoId',
+          'authorId',
+          'watchedSeconds',
+          'counted',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'videoId',
+          'authorId',
+          'watchedSeconds',
+          'counted',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == viewerId
+        && data.videoId == videoId
+        && isValidId(data.authorId)
+        && data.watchedSeconds is number
+        && data.watchedSeconds >= 0
+        && data.watchedSeconds <= 30.05
+        && data.counted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCampaign(data) {
+      return data.keys().hasAll([
+          'advertiserName',
+          'caption',
+          'videoUrl',
+          'thumbnailUrl',
+          'duration',
+          'destinationUrl',
+          'startDate',
+          'endDate',
+          'active',
+          'viewsCount',
+          'likesCount',
+          'commentsCount',
+          'bookmarksCount',
+          'sharesCount',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'advertiserName',
+          'caption',
+          'videoUrl',
+          'thumbnailUrl',
+          'duration',
+          'destinationUrl',
+          'startDate',
+          'endDate',
+          'active',
+          'viewsCount',
+          'likesCount',
+          'commentsCount',
+          'bookmarksCount',
+          'sharesCount',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.advertiserName is string
+        && data.advertiserName.size() >= 1
+        && data.advertiserName.size() <= 60
+        && data.caption is string
+        && data.caption.size() <= 150
+        && isValidCloudinaryUrl(data.videoUrl)
+        && isValidCloudinaryUrl(data.thumbnailUrl)
+        && data.duration is number
+        && data.duration > 0
+        && data.duration <= 30
+        && data.destinationUrl is string
+        && data.destinationUrl.size() <= 500
+        && (data.destinationUrl == '' || data.destinationUrl.matches('^https?://.*'))
+        && data.startDate is timestamp
+        && data.endDate is timestamp
+        && data.endDate >= data.startDate
+        && data.active is bool
+        && data.viewsCount is int
+        && data.viewsCount >= 0
+        && data.likesCount is int
+        && data.likesCount >= 0
+        && data.commentsCount is int
+        && data.commentsCount >= 0
+        && data.bookmarksCount is int
+        && data.bookmarksCount >= 0
+        && data.sharesCount is int
+        && data.sharesCount >= 0
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBoost(data) {
+      return data.keys().hasAll([
+          'userId',
+          'username',
+          'videoId',
+          'videoCaption',
+          'videoThumbnailUrl',
+          'planId',
+          'planLabel',
+          'durationHours',
+          'amountCfa',
+          'purchasedAt',
+          'startsAt',
+          'endsAt',
+          'status',
+          'paymentMethod'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'username',
+          'videoId',
+          'videoCaption',
+          'videoThumbnailUrl',
+          'planId',
+          'planLabel',
+          'durationHours',
+          'amountCfa',
+          'purchasedAt',
+          'startsAt',
+          'endsAt',
+          'status',
+          'paymentMethod'
+        ])
+        && data.userId == request.auth.uid
+        && isValidUsername(data.username)
+        && isValidId(data.videoId)
+        && data.videoCaption is string
+        && data.videoCaption.size() <= 150
+        && isValidCloudinaryUrl(data.videoThumbnailUrl)
+        && (
+          (data.planId == '24h' && data.durationHours == 24 && data.amountCfa == 500)
+          || (data.planId == '72h' && data.durationHours == 72 && data.amountCfa == 1000)
+          || (data.planId == '7d' && data.durationHours == 168 && data.amountCfa == 2500)
+        )
+        && data.planLabel is string
+        && data.planLabel.size() >= 1
+        && data.planLabel.size() <= 30
+        && data.purchasedAt is timestamp
+        && data.startsAt is timestamp
+        && data.endsAt is timestamp
+        && data.endsAt > data.startsAt
+        && data.status == 'paid'
+        && data.paymentMethod == 'mobile_money_test';
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll([
+          'userId',
+          'username',
+          'amountCfa',
+          'operator',
+          'phoneNumber',
+          'accountHolderName',
+          'createdAt',
+          'updatedAt',
+          'status',
+          'transferReference',
+          'rejectionReason',
+          'processedAt',
+          'processedBy'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'username',
+          'amountCfa',
+          'operator',
+          'phoneNumber',
+          'accountHolderName',
+          'createdAt',
+          'updatedAt',
+          'status',
+          'transferReference',
+          'rejectionReason',
+          'processedAt',
+          'processedBy'
+        ])
+        && isValidId(data.userId)
+        && isValidUsername(data.username)
+        && data.amountCfa is int
+        && data.amountCfa >= 10000
+        && data.amountCfa <= 50000
+        && (data.operator == 'MTN' || data.operator == 'Airtel')
+        && data.phoneNumber is string
+        && data.phoneNumber.size() >= 6
+        && data.phoneNumber.size() <= 24
+        && data.phoneNumber.matches('^[+0-9\\s\\-]+$')
+        && data.accountHolderName is string
+        && data.accountHolderName.size() >= 2
+        && data.accountHolderName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (data.status == 'pending' || data.status == 'paid' || data.status == 'rejected')
+        && data.transferReference is string
+        && data.transferReference.size() <= 100
+        && data.rejectionReason is string
+        && data.rejectionReason.size() <= 300
+        && (data.processedAt == null || data.processedAt is timestamp)
+        && data.processedBy is string
+        && data.processedBy.size() <= 128;
+    }
+
+    function isValidBlockedDoc(data, userId, blockedUserId) {
+      return data.keys().hasAll([
+          'userId',
+          'blockedUserId',
+          'blockedUsername',
+          'blockedDisplayName',
+          'blockedPhotoURL',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'blockedUserId',
+          'blockedUsername',
+          'blockedDisplayName',
+          'blockedPhotoURL',
+          'createdAt'
+        ])
+        && data.userId == userId
+        && data.blockedUserId == blockedUserId
+        && userId != blockedUserId
+        && data.blockedUsername is string
+        && data.blockedUsername.size() <= 60
+        && data.blockedDisplayName is string
+        && data.blockedDisplayName.size() <= 60
+        && isValidPhotoUrl(data.blockedPhotoURL)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'targetType',
+          'targetId',
+          'parentVideoId',
+          'isSponsoredParent',
+          'contentAuthorId',
+          'contentAuthorUsername',
+          'contentPreview',
+          'contentThumbnailUrl',
+          'reporterId',
+          'reporterUsername',
+          'reason',
+          'reasonLabel',
+          'details',
+          'status',
+          'createdAt',
+          'resolvedAt',
+          'resolvedBy'
+        ])
+        && data.keys().hasOnly([
+          'targetType',
+          'targetId',
+          'parentVideoId',
+          'isSponsoredParent',
+          'contentAuthorId',
+          'contentAuthorUsername',
+          'contentPreview',
+          'contentThumbnailUrl',
+          'reporterId',
+          'reporterUsername',
+          'reason',
+          'reasonLabel',
+          'details',
+          'status',
+          'createdAt',
+          'resolvedAt',
+          'resolvedBy'
+        ])
+        && (data.targetType == 'video' || data.targetType == 'comment' || data.targetType == 'user')
+        && data.targetId is string
+        && data.targetId.size() >= 1
+        && data.targetId.size() <= 128
+        && data.parentVideoId is string
+        && data.parentVideoId.size() <= 128
+        && data.isSponsoredParent is bool
+        && data.contentAuthorId is string
+        && data.contentAuthorId.size() <= 128
+        && data.contentAuthorUsername is string
+        && data.contentAuthorUsername.size() <= 60
+        && data.contentPreview is string
+        && data.contentPreview.size() <= 300
+        && data.contentThumbnailUrl is string
+        && data.contentThumbnailUrl.size() <= 600
+        && (data.contentThumbnailUrl == '' || data.contentThumbnailUrl.matches('^https://.*'))
+        && isValidId(data.reporterId)
+        && isValidUsername(data.reporterUsername)
+        && (
+          data.reason == 'violence'
+          || data.reason == 'harassment'
+          || data.reason == 'sexual'
+          || data.reason == 'spam'
+          || data.reason == 'copyright'
+          || data.reason == 'other'
+        )
+        && data.reasonLabel is string
+        && data.reasonLabel.size() >= 1
+        && data.reasonLabel.size() <= 60
+        && data.details is string
+        && data.details.size() <= 500
+        && (data.status == 'pending' || data.status == 'removed' || data.status == 'ignored')
+        && data.createdAt is timestamp
+        && (data.resolvedAt == null || data.resolvedAt is timestamp)
+        && data.resolvedBy is string
+        && data.resolvedBy.size() <= 128;
+    }
+
+    function isValidConversation(data, conversationId) {
+      return data.keys().hasAll([
+          'id',
+          'participants',
+          'participantInfo',
+          'lastMessage',
+          'lastSenderId',
+          'lastMessageAt',
+          'unreadCountByUser',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'participants',
+          'participantInfo',
+          'lastMessage',
+          'lastSenderId',
+          'lastMessageAt',
+          'unreadCountByUser',
+          'createdAt'
+        ])
+        && data.id == conversationId
+        && data.participants is list
+        && data.participants.size() == 2
+        && data.participants[0] is string
+        && data.participants[1] is string
+        && data.participants[0] != data.participants[1]
+        && data.participantInfo is map
+        && data.lastMessage is string
+        && data.lastMessage.size() <= 500
+        && data.lastSenderId is string
+        && data.lastMessageAt is timestamp
+        && data.unreadCountByUser is map
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDirectMessage(data, conversationId) {
+      return data.keys().hasAll([
+          'conversationId',
+          'senderId',
+          'recipientId',
+          'text',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'conversationId',
+          'senderId',
+          'recipientId',
+          'text',
+          'createdAt'
+        ])
+        && data.conversationId == conversationId
+        && data.senderId == request.auth.uid
+        && isValidId(data.recipientId)
+        && data.recipientId != data.senderId
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Users collection (no PII; atomic wallet & counter updates) ----
+    match /users/{userId} {
+      // Single-doc get permitted for signed-in users so atomic follow/view
+      // transactions can compute earnings and permanent withdrawal unlocks.
+      // Bulk listing remains strictly disabled.
+      allow get: if isSignedIn()
+        && isValidId(userId);
+
+      allow list: if isAdmin()
+        && request.query.limit != null
+        && request.query.limit <= 200;
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().followersCount == 0
+        && incoming().followingCount == 0
+        && incoming().likesReceived == 0
+        && incoming().balanceCfa == 0
+        && incoming().pointsFils == 0
+        && incoming().watchHours == 0
+        && incoming().withdrawalsUnlocked == false
+        && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().username == existing().username
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        // Permanent irreversibility once withdrawals are unlocked
+        && (existing().withdrawalsUnlocked == false || incoming().withdrawalsUnlocked == true)
+        && (
+          // Action 1: Owner edits displayName / bio / photoURL
+          (
+            request.auth.uid == userId
+            && incoming().followersCount == existing().followersCount
+            && incoming().followingCount == existing().followingCount
+            && incoming().likesReceived == existing().likesReceived
+            && incoming().pointsFils == existing().pointsFils
+            && incoming().balanceCfa == existing().balanceCfa
+            && incoming().watchHours == existing().watchHours
+            && incoming().withdrawalsUnlocked == existing().withdrawalsUnlocked
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'bio',
+              'photoURL',
+              'updatedAt'
+            ])
+          )
+          // Action 2: Follower updates their own followingCount atomically with /follows/{followId}
+          || (
+            request.auth.uid == userId
+            && 'lastFollowId' in incoming()
+            && incoming().followersCount == existing().followersCount
+            && incoming().likesReceived == existing().likesReceived
+            && incoming().pointsFils == existing().pointsFils
+            && incoming().balanceCfa == existing().balanceCfa
+            && incoming().watchHours == existing().watchHours
+            && incoming().withdrawalsUnlocked == existing().withdrawalsUnlocked
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'followingCount',
+              'lastFollowId',
+              'updatedAt'
+            ])
+            && (
+              (
+                incoming().followingCount == existing().followingCount + 1
+                && !exists(/databases/$(database)/documents/follows/$(incoming().lastFollowId))
+                && existsAfter(/databases/$(database)/documents/follows/$(incoming().lastFollowId))
+                && getAfter(/databases/$(database)/documents/follows/$(incoming().lastFollowId)).data.followerId == request.auth.uid
+              )
+              || (
+                incoming().followingCount == existing().followingCount - 1
+                && exists(/databases/$(database)/documents/follows/$(incoming().lastFollowId))
+                && !existsAfter(/databases/$(database)/documents/follows/$(incoming().lastFollowId))
+                && get(/databases/$(database)/documents/follows/$(incoming().lastFollowId)).data.followerId == request.auth.uid
+              )
+            )
+          )
+          // Action 3: Another signed-in user updates author's followersCount atomically with /follows/{uid}_{authorId}
+          // (and may permanently unlock withdrawals if followers >= 100 & watchHours >= 50)
+          || (
+            request.auth.uid != userId
+            && incoming().followingCount == existing().followingCount
+            && incoming().likesReceived == existing().likesReceived
+            && incoming().pointsFils == existing().pointsFils
+            && incoming().balanceCfa == existing().balanceCfa
+            && incoming().watchHours == existing().watchHours
+            && (
+              incoming().withdrawalsUnlocked == existing().withdrawalsUnlocked
+              || (
+                existing().withdrawalsUnlocked == false
+                && incoming().withdrawalsUnlocked == true
+                && incoming().followersCount >= 100
+                && incoming().watchHours >= 50
+              )
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'followersCount',
+              'withdrawalsUnlocked',
+              'lastFollowId',
+              'updatedAt'
+            ])
+            && 'lastFollowId' in incoming()
+            && incoming().lastFollowId == request.auth.uid + '_' + userId
+            && (
+              (
+                incoming().followersCount == existing().followersCount + 1
+                && !exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId))
+                && existsAfter(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId))
+              )
+              || (
+                incoming().followersCount == existing().followersCount - 1
+                && exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId))
+                && !existsAfter(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId))
+              )
+            )
+          )
+          // Action 4: Another signed-in user awards/removes 1 Point Fils & 1 likesReceived atomically with /points_historique
+          || (
+            request.auth.uid != userId
+            && 'lastPointEventId' in incoming()
+            && incoming().followersCount == existing().followersCount
+            && incoming().followingCount == existing().followingCount
+            && incoming().balanceCfa == existing().balanceCfa
+            && incoming().watchHours == existing().watchHours
+            && incoming().withdrawalsUnlocked == existing().withdrawalsUnlocked
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'pointsFils',
+              'likesReceived',
+              'lastPointEventId',
+              'updatedAt'
+            ])
+            && !exists(/databases/$(database)/documents/points_historique/$(incoming().lastPointEventId))
+            && existsAfter(/databases/$(database)/documents/points_historique/$(incoming().lastPointEventId))
+            && getAfter(/databases/$(database)/documents/points_historique/$(incoming().lastPointEventId)).data.authorId == userId
+            && getAfter(/databases/$(database)/documents/points_historique/$(incoming().lastPointEventId)).data.likerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/points_historique/$(incoming().lastPointEventId)).data.createdAt == request.time
+            && (
+              (
+                incoming().pointsFils == existing().pointsFils + 1
+                && incoming().likesReceived == existing().likesReceived + 1
+                && getAfter(/databases/$(database)/documents/points_historique/$(incoming().lastPointEventId)).data.delta == 1
+              )
+              || (
+                incoming().pointsFils == existing().pointsFils - 1
+                && incoming().likesReceived == existing().likesReceived - 1
+                && getAfter(/databases/$(database)/documents/points_historique/$(incoming().lastPointEventId)).data.delta == -1
+              )
+            )
+          )
+          // Action 5: Another signed-in viewer updates watchHours, balanceCfa, and permanent unlock atomically with /videos/{videoId}/views/{uid}
+          || (
+            request.auth.uid != userId
+            && 'lastViewVideoId' in incoming()
+            && incoming().followersCount == existing().followersCount
+            && incoming().followingCount == existing().followingCount
+            && incoming().likesReceived == existing().likesReceived
+            && incoming().pointsFils == existing().pointsFils
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'watchHours',
+              'balanceCfa',
+              'withdrawalsUnlocked',
+              'lastViewVideoId',
+              'updatedAt'
+            ])
+            && incoming().watchHours >= existing().watchHours
+            && incoming().watchHours <= existing().watchHours + (30.5 / 3600.0)
+            && incoming().balanceCfa >= existing().balanceCfa
+            && incoming().balanceCfa <= existing().balanceCfa + 4000
+            && (
+              incoming().withdrawalsUnlocked == existing().withdrawalsUnlocked
+              || (
+                existing().withdrawalsUnlocked == false
+                && incoming().withdrawalsUnlocked == true
+                && incoming().followersCount >= 100
+                && incoming().watchHours >= 50
+              )
+            )
+            && existsAfter(/databases/$(database)/documents/videos/$(incoming().lastViewVideoId)/views/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/videos/$(incoming().lastViewVideoId)/views/$(request.auth.uid)).data.authorId == userId
+            && getAfter(/databases/$(database)/documents/videos/$(incoming().lastViewVideoId)/views/$(request.auth.uid)).data.updatedAt == request.time
+          )
+          // Action 6: Owner permanently unlocks withdrawals once both thresholds are met
+          || (
+            request.auth.uid == userId
+            && existing().withdrawalsUnlocked == false
+            && incoming().withdrawalsUnlocked == true
+            && incoming().followersCount >= 100
+            && incoming().watchHours >= 50
+            && incoming().followersCount == existing().followersCount
+            && incoming().followingCount == existing().followingCount
+            && incoming().likesReceived == existing().likesReceived
+            && incoming().pointsFils == existing().pointsFils
+            && incoming().balanceCfa == existing().balanceCfa
+            && incoming().watchHours == existing().watchHours
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'withdrawalsUnlocked',
+              'updatedAt'
+            ])
+          )
+          // Action 7: Creator reserves balance atomically when creating a pending withdrawal request
+          || (
+            request.auth.uid == userId
+            && existing().withdrawalsUnlocked == true
+            && (!('pendingWithdrawalId' in existing()) || existing().pendingWithdrawalId == null)
+            && 'pendingWithdrawalId' in incoming()
+            && incoming().pendingWithdrawalId != null
+            && isValidId(incoming().pendingWithdrawalId)
+            && incoming().followersCount == existing().followersCount
+            && incoming().followingCount == existing().followingCount
+            && incoming().likesReceived == existing().likesReceived
+            && incoming().pointsFils == existing().pointsFils
+            && incoming().watchHours == existing().watchHours
+            && incoming().withdrawalsUnlocked == existing().withdrawalsUnlocked
+            && incoming().balanceCfa >= 0
+            && existing().balanceCfa - incoming().balanceCfa >= 9999.99
+            && existing().balanceCfa - incoming().balanceCfa <= 50000.01
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'balanceCfa',
+              'pendingWithdrawalId',
+              'updatedAt'
+            ])
+            && !exists(/databases/$(database)/documents/retraits/$(incoming().pendingWithdrawalId))
+            && existsAfter(/databases/$(database)/documents/retraits/$(incoming().pendingWithdrawalId))
+            && getAfter(/databases/$(database)/documents/retraits/$(incoming().pendingWithdrawalId)).data.userId == userId
+            && getAfter(/databases/$(database)/documents/retraits/$(incoming().pendingWithdrawalId)).data.status == 'pending'
+            && existing().balanceCfa - incoming().balanceCfa >= getAfter(/databases/$(database)/documents/retraits/$(incoming().pendingWithdrawalId)).data.amountCfa - 0.01
+            && existing().balanceCfa - incoming().balanceCfa <= getAfter(/databases/$(database)/documents/retraits/$(incoming().pendingWithdrawalId)).data.amountCfa + 0.01
+          )
+          // Action 8: Admin marks pending withdrawal paid or rejected (refunding balance on reject)
+          || (
+            isAdmin()
+            && 'pendingWithdrawalId' in existing()
+            && existing().pendingWithdrawalId != null
+            && incoming().pendingWithdrawalId == null
+            && incoming().followersCount == existing().followersCount
+            && incoming().followingCount == existing().followingCount
+            && incoming().likesReceived == existing().likesReceived
+            && incoming().pointsFils == existing().pointsFils
+            && incoming().watchHours == existing().watchHours
+            && incoming().withdrawalsUnlocked == existing().withdrawalsUnlocked
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'balanceCfa',
+              'pendingWithdrawalId',
+              'updatedAt'
+            ])
+            && get(/databases/$(database)/documents/retraits/$(existing().pendingWithdrawalId)).data.status == 'pending'
+            && (
+              (
+                getAfter(/databases/$(database)/documents/retraits/$(existing().pendingWithdrawalId)).data.status == 'paid'
+                && incoming().balanceCfa == existing().balanceCfa
+              )
+              || (
+                getAfter(/databases/$(database)/documents/retraits/$(existing().pendingWithdrawalId)).data.status == 'rejected'
+                && incoming().balanceCfa >= existing().balanceCfa + get(/databases/$(database)/documents/retraits/$(existing().pendingWithdrawalId)).data.amountCfa - 0.01
+                && incoming().balanceCfa <= existing().balanceCfa + get(/databases/$(database)/documents/retraits/$(existing().pendingWithdrawalId)).data.amountCfa + 0.01
+              )
+            )
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId;
+
+      // User's canonical likes subcollection (1 like per video max)
+      match /likes/{videoId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(videoId)
+          && (request.auth.uid == userId || isAdmin());
+
+        allow list: if isSignedIn()
+          && request.auth.uid == userId
+          && request.query.limit != null
+          && request.query.limit <= 100;
+
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(videoId)
+          && request.auth.uid == userId
+          && isValidUserLikeDoc(incoming(), userId, videoId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/videos/$(videoId))
+          && get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == incoming().authorId;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(videoId)
+          && (request.auth.uid == userId || isAdmin());
+      }
+
+      // User's canonical bookmarks subcollection (Favoris)
+      match /bookmarks/{videoId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(videoId)
+          && (request.auth.uid == userId || isAdmin());
+
+        allow list: if isSignedIn()
+          && request.auth.uid == userId
+          && request.query.limit != null
+          && request.query.limit <= 100;
+
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(videoId)
+          && request.auth.uid == userId
+          && isValidUserBookmarkDoc(incoming(), userId, videoId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/videos/$(videoId));
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(videoId)
+          && (request.auth.uid == userId || isAdmin());
+      }
+
+      // Blocked users subcollection
+      match /blocked/{blockedUserId} {
+        // Blocker or blocked user may get single doc (so comment rules can enforce blocking)
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(blockedUserId)
+          && (request.auth.uid == userId || request.auth.uid == blockedUserId);
+
+        allow list: if isSignedIn()
+          && request.auth.uid == userId
+          && request.query.limit != null
+          && request.query.limit <= 200;
+
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(blockedUserId)
+          && request.auth.uid == userId
+          && isValidBlockedDoc(incoming(), userId, blockedUserId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(blockedUserId)
+          && request.auth.uid == userId;
+      }
+    }
+
+    // ---- Usernames uniqueness registry ----
+    match /usernames/{username} {
+      allow get: if isValidUsername(username);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidUsername(username)
+        && isValidUsernameClaim(incoming(), username)
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/usernames/$(username))
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == username;
+
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidUsername(username)
+        && existing().uid == request.auth.uid;
+    }
+
+    // ---- Follows registry (deterministic ID: {followerId}_{followingId}) ----
+    match /follows/{followId} {
+      allow get: if isSignedIn()
+        && isValidId(followId)
+        && (
+          existing().followerId == request.auth.uid
+          || existing().followingId == request.auth.uid
+        );
+
+      allow list: if isSignedIn()
+        && resource.data.followerId == request.auth.uid
+        && request.query.limit != null
+        && request.query.limit <= 100;
+
+      allow create: if isSignedIn()
+        && isValidId(followId)
+        && isValidFollowDoc(incoming(), followId)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().followingId));
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && isValidId(followId)
+        && existing().followerId == request.auth.uid;
+    }
+
+    // ---- Immutable Points Fils ledger ----
+    match /points_historique/{eventId} {
+      allow get: if isSignedIn()
+        && isValidId(eventId)
+        && (
+          existing().authorId == request.auth.uid
+          || existing().likerId == request.auth.uid
+        );
+
+      allow list: if isSignedIn()
+        && (resource.data.authorId == request.auth.uid || resource.data.likerId == request.auth.uid)
+        && request.query.limit != null
+        && request.query.limit <= 200;
+
+      allow create: if isSignedIn()
+        && isValidId(eventId)
+        && isValidPointEvent(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/videos/$(incoming().videoId))
+        && get(/databases/$(database)/documents/videos/$(incoming().videoId)).data.authorId == incoming().authorId
+        && (
+          (
+            incoming().delta == 1
+            && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/likes/$(incoming().videoId))
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/likes/$(incoming().videoId))
+          )
+          || (
+            incoming().delta == -1
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid)/likes/$(incoming().videoId))
+            && !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/likes/$(incoming().videoId))
+          )
+        );
+
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidId(eventId)
+        && (existing().authorId == request.auth.uid || existing().likerId == request.auth.uid);
+    }
+
+    // ---- Videos collection (public short-form feed) ----
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId);
+
+      allow list: if request.query.limit != null && request.query.limit <= 50;
+
+      allow create: if isSignedIn()
+        && isValidId(videoId)
+        && isValidVideo(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().viewsCount == 0
+        && incoming().likesCount == 0
+        && incoming().commentsCount == 0
+        && incoming().bookmarksCount == 0
+        && incoming().sharesCount == 0
+        && incoming().totalWatchSeconds == 0
+        && incoming().earningsCfa == 0
+        && incoming().sponsored == false
+        && incoming().boostedUntil == null
+        && (!('linkClicks' in incoming()) || incoming().linkClicks == 0)
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == incoming().authorUsername;
+
+      allow update: if isSignedIn()
+        && isValidId(videoId)
+        && isValidVideo(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().authorUsername == existing().authorUsername
+        && incoming().authorDisplayName == existing().authorDisplayName
+        && incoming().authorPhotoURL == existing().authorPhotoURL
+        && incoming().videoUrl == existing().videoUrl
+        && incoming().thumbnailUrl == existing().thumbnailUrl
+        && incoming().caption == existing().caption
+        && incoming().duration == existing().duration
+        && incoming().createdAt == existing().createdAt
+        && incoming().sponsored == existing().sponsored
+        && (
+          (!('linkUrl' in existing()) && !('linkUrl' in incoming()))
+          || ('linkUrl' in existing() && 'linkUrl' in incoming() && incoming().linkUrl == existing().linkUrl)
+        )
+        && (
+          // Action: Like / Unlike (strictly paired with /users/{uid}/likes/{videoId})
+          (
+            incoming().boostedUntil == existing().boostedUntil
+            && incoming().viewsCount == existing().viewsCount
+            && incoming().totalWatchSeconds == existing().totalWatchSeconds
+            && incoming().earningsCfa == existing().earningsCfa
+            && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount'])
+            && (
+              (
+                incoming().likesCount == existing().likesCount + 1
+                && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/likes/$(videoId))
+                && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/likes/$(videoId))
+              )
+              || (
+                incoming().likesCount == existing().likesCount - 1
+                && exists(/databases/$(database)/documents/users/$(request.auth.uid)/likes/$(videoId))
+                && !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/likes/$(videoId))
+              )
+            )
+          )
+          // Action: Bookmark / Unbookmark (strictly paired with /users/{uid}/bookmarks/{videoId})
+          || (
+            incoming().boostedUntil == existing().boostedUntil
+            && incoming().viewsCount == existing().viewsCount
+            && incoming().totalWatchSeconds == existing().totalWatchSeconds
+            && incoming().earningsCfa == existing().earningsCfa
+            && incoming().diff(existing()).affectedKeys().hasOnly(['bookmarksCount'])
+            && (
+              (
+                incoming().bookmarksCount == existing().bookmarksCount + 1
+                && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/bookmarks/$(videoId))
+                && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/bookmarks/$(videoId))
+              )
+              || (
+                incoming().bookmarksCount == existing().bookmarksCount - 1
+                && exists(/databases/$(database)/documents/users/$(request.auth.uid)/bookmarks/$(videoId))
+                && !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/bookmarks/$(videoId))
+              )
+            )
+          )
+          // Action: Comment count +1 / -1
+          || (
+            incoming().boostedUntil == existing().boostedUntil
+            && incoming().viewsCount == existing().viewsCount
+            && incoming().totalWatchSeconds == existing().totalWatchSeconds
+            && incoming().earningsCfa == existing().earningsCfa
+            && incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount'])
+            && (
+              incoming().commentsCount == existing().commentsCount + 1
+              || incoming().commentsCount == existing().commentsCount - 1
+            )
+          )
+          // Action: Share count +1
+          || (
+            incoming().boostedUntil == existing().boostedUntil
+            && incoming().viewsCount == existing().viewsCount
+            && incoming().totalWatchSeconds == existing().totalWatchSeconds
+            && incoming().earningsCfa == existing().earningsCfa
+            && incoming().diff(existing()).affectedKeys().hasOnly(['sharesCount'])
+            && incoming().sharesCount == existing().sharesCount + 1
+          )
+          // Action: Link click count +1
+          || (
+            incoming().boostedUntil == existing().boostedUntil
+            && incoming().viewsCount == existing().viewsCount
+            && incoming().totalWatchSeconds == existing().totalWatchSeconds
+            && incoming().earningsCfa == existing().earningsCfa
+            && incoming().diff(existing()).affectedKeys().hasOnly(['linkClicks'])
+            && (
+              ('linkClicks' in existing() && incoming().linkClicks == existing().linkClicks + 1)
+              || (!('linkClicks' in existing()) && incoming().linkClicks == 1)
+            )
+          )
+          // Action: View & Watch Seconds (strictly non-author, atomic with /videos/{videoId}/views/{uid})
+          || (
+            request.auth.uid != existing().authorId
+            && incoming().boostedUntil == existing().boostedUntil
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'viewsCount',
+              'totalWatchSeconds',
+              'earningsCfa'
+            ])
+            && incoming().totalWatchSeconds >= existing().totalWatchSeconds
+            && incoming().totalWatchSeconds <= existing().totalWatchSeconds + existing().duration + 0.1
+            && incoming().earningsCfa >= existing().earningsCfa
+            && incoming().earningsCfa <= existing().earningsCfa + 4000
+            && existsAfter(/databases/$(database)/documents/videos/$(videoId)/views/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/videos/$(videoId)/views/$(request.auth.uid)).data.updatedAt == request.time
+            && (
+              (
+                incoming().viewsCount == existing().viewsCount
+                && incoming().earningsCfa == existing().earningsCfa
+              )
+              || (
+                incoming().viewsCount == existing().viewsCount + 1
+                && getAfter(/databases/$(database)/documents/videos/$(videoId)/views/$(request.auth.uid)).data.counted == true
+                && (
+                  !exists(/databases/$(database)/documents/videos/$(videoId)/views/$(request.auth.uid))
+                  || get(/databases/$(database)/documents/videos/$(videoId)/views/$(request.auth.uid)).data.counted == false
+                )
+              )
+            )
+          )
+          // Action: Creator extends boostedUntil via boost purchase
+          || (
+            request.auth.uid == existing().authorId
+            && incoming().viewsCount == existing().viewsCount
+            && incoming().totalWatchSeconds == existing().totalWatchSeconds
+            && incoming().earningsCfa == existing().earningsCfa
+            && incoming().diff(existing()).affectedKeys().hasOnly(['boostedUntil'])
+            && incoming().boostedUntil is timestamp
+            && incoming().boostedUntil > request.time
+            && (
+              existing().boostedUntil == null
+              || incoming().boostedUntil > existing().boostedUntil
+            )
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(videoId)
+        && (existing().authorId == request.auth.uid || isAdmin());
+
+      // Per-viewer permanent view & duration-capped watch seconds ledger
+      match /views/{viewerId} {
+        allow get: if isSignedIn()
+          && isValidId(videoId)
+          && isValidId(viewerId)
+          && (
+            request.auth.uid == viewerId
+            || get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid
+          );
+
+        allow list: if false;
+
+        allow create: if isSignedIn()
+          && isValidId(videoId)
+          && isValidId(viewerId)
+          && request.auth.uid == viewerId
+          && isValidVideoViewDoc(incoming(), videoId, viewerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/videos/$(videoId))
+          && get(/databases/$(database)/documents/videos/$(videoId)).data.authorId != request.auth.uid
+          && incoming().authorId == get(/databases/$(database)/documents/videos/$(videoId)).data.authorId
+          && incoming().watchedSeconds <= get(/databases/$(database)/documents/videos/$(videoId)).data.duration + 0.05
+          && (incoming().counted == false || incoming().watchedSeconds >= 5);
+
+        allow update: if isSignedIn()
+          && isValidId(videoId)
+          && isValidId(viewerId)
+          && request.auth.uid == viewerId
+          && isValidVideoViewDoc(incoming(), videoId, viewerId)
+          && incoming().userId == existing().userId
+          && incoming().videoId == existing().videoId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().watchedSeconds >= existing().watchedSeconds
+          && incoming().watchedSeconds <= get(/databases/$(database)/documents/videos/$(videoId)).data.duration + 0.05
+          && (existing().counted == false || incoming().counted == true)
+          && (incoming().counted == false || incoming().watchedSeconds >= 5);
+
+        allow delete: if false;
+      }
+
+      // Comments subcollection
+      match /comments/{commentId} {
+        allow get: if isSignedIn()
+          && isValidId(videoId)
+          && isValidId(commentId);
+
+        allow list: if isSignedIn()
+          && request.query.limit != null
+          && request.query.limit <= 100;
+
+        allow create: if isSignedIn()
+          && isValidId(videoId)
+          && isValidId(commentId)
+          && isValidComment(incoming(), videoId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/videos/$(videoId))
+          && !exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/videos/$(videoId)).data.authorId)/blocked/$(request.auth.uid))
+          && getAfter(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount == get(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidId(videoId)
+          && isValidId(commentId)
+          && (
+            (
+              isAdmin()
+              && (
+                !exists(/databases/$(database)/documents/videos/$(videoId))
+                || get(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount == 0
+                || getAfter(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount == get(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount - 1
+              )
+            )
+            || (
+              (
+                existing().authorId == request.auth.uid
+                || get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid
+              )
+              && getAfter(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount == get(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount - 1
+            )
+          );
+      }
+    }
+
+    // ---- Sponsored ad campaigns (admin managed; separate views, no earnings/points) ----
+    match /sponsored_campaigns/{campaignId} {
+      allow get: if isValidId(campaignId);
+
+      allow list: if request.query.limit != null && request.query.limit <= 50;
+
+      allow create: if isAdmin()
+        && isValidId(campaignId)
+        && isValidCampaign(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().viewsCount == 0
+        && incoming().likesCount == 0
+        && incoming().commentsCount == 0
+        && incoming().bookmarksCount == 0
+        && incoming().sharesCount == 0;
+
+      allow update: if isValidId(campaignId)
+        && isValidCampaign(incoming())
+        && incoming().videoUrl == existing().videoUrl
+        && incoming().thumbnailUrl == existing().thumbnailUrl
+        && incoming().duration == existing().duration
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Admin: activate/deactivate or edit metadata
+          (
+            isAdmin()
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'active',
+              'advertiserName',
+              'caption',
+              'destinationUrl',
+              'startDate',
+              'endDate',
+              'updatedAt'
+            ])
+          )
+          // Public viewer: separate ad view counter +1 (no earnings, no points)
+          || (
+            incoming().updatedAt == existing().updatedAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount'])
+            && incoming().viewsCount == existing().viewsCount + 1
+          )
+          // Signed-in interactions on ads (likes, bookmarks, shares, commentsCount)
+          || (
+            isSignedIn()
+            && incoming().updatedAt == existing().updatedAt
+            && (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['likesCount'])
+                && (
+                  incoming().likesCount == existing().likesCount + 1
+                  || incoming().likesCount == existing().likesCount - 1
+                )
+              )
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['bookmarksCount'])
+                && (
+                  incoming().bookmarksCount == existing().bookmarksCount + 1
+                  || incoming().bookmarksCount == existing().bookmarksCount - 1
+                )
+              )
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['sharesCount'])
+                && incoming().sharesCount == existing().sharesCount + 1
+              )
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount'])
+                && (
+                  incoming().commentsCount == existing().commentsCount + 1
+                  || incoming().commentsCount == existing().commentsCount - 1
+                )
+              )
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(campaignId);
+
+      // Comments under sponsored campaigns
+      match /comments/{commentId} {
+        allow get: if isSignedIn()
+          && isValidId(campaignId)
+          && isValidId(commentId);
+
+        allow list: if isSignedIn()
+          && request.query.limit != null
+          && request.query.limit <= 100;
+
+        allow create: if isSignedIn()
+          && isValidId(campaignId)
+          && isValidId(commentId)
+          && incoming().keys().hasAll([
+            'campaignId',
+            'authorId',
+            'authorUsername',
+            'authorPhotoURL',
+            'text',
+            'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'campaignId',
+            'authorId',
+            'authorUsername',
+            'authorPhotoURL',
+            'text',
+            'createdAt'
+          ])
+          && incoming().campaignId == campaignId
+          && incoming().authorId == request.auth.uid
+          && isValidUsername(incoming().authorUsername)
+          && isValidPhotoUrl(incoming().authorPhotoURL)
+          && incoming().text is string
+          && incoming().text.size() >= 1
+          && incoming().text.size() <= 300
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/sponsored_campaigns/$(campaignId))
+          && getAfter(/databases/$(database)/documents/sponsored_campaigns/$(campaignId)).data.commentsCount == get(/databases/$(database)/documents/sponsored_campaigns/$(campaignId)).data.commentsCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidId(campaignId)
+          && isValidId(commentId)
+          && (
+            (
+              isAdmin()
+              && (
+                !exists(/databases/$(database)/documents/sponsored_campaigns/$(campaignId))
+                || get(/databases/$(database)/documents/sponsored_campaigns/$(campaignId)).data.commentsCount == 0
+                || getAfter(/databases/$(database)/documents/sponsored_campaigns/$(campaignId)).data.commentsCount == get(/databases/$(database)/documents/sponsored_campaigns/$(campaignId)).data.commentsCount - 1
+              )
+            )
+            || (
+              existing().authorId == request.auth.uid
+              && getAfter(/databases/$(database)/documents/sponsored_campaigns/$(campaignId)).data.commentsCount == get(/databases/$(database)/documents/sponsored_campaigns/$(campaignId)).data.commentsCount - 1
+            )
+          );
+      }
+    }
+
+    // ---- Creator video boost purchases (immutable ledger) ----
+    match /boosts/{boostId} {
+      allow get: if isSignedIn()
+        && isValidId(boostId)
+        && (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.userId == request.auth.uid)
+        && request.query.limit != null
+        && request.query.limit <= 200;
+
+      allow create: if isSignedIn()
+        && isValidId(boostId)
+        && isValidBoost(incoming())
+        && incoming().purchasedAt == request.time
+        && exists(/databases/$(database)/documents/videos/$(incoming().videoId))
+        && get(/databases/$(database)/documents/videos/$(incoming().videoId)).data.authorId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/videos/$(incoming().videoId)).data.boostedUntil == incoming().endsAt;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ---- Creator Mobile Money withdrawal requests ----
+    match /retraits/{withdrawalId} {
+      allow get: if isSignedIn()
+        && isValidId(withdrawalId)
+        && (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.userId == request.auth.uid)
+        && request.query.limit != null
+        && request.query.limit <= 200;
+
+      allow create: if isSignedIn()
+        && isValidId(withdrawalId)
+        && isValidWithdrawal(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().transferReference == ''
+        && incoming().rejectionReason == ''
+        && incoming().processedAt == null
+        && incoming().processedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.withdrawalsUnlocked == true
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.pendingWithdrawalId == withdrawalId
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.balanceCfa - getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.balanceCfa >= incoming().amountCfa - 0.01
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.balanceCfa - getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.balanceCfa <= incoming().amountCfa + 0.01;
+
+      allow update: if isAdmin()
+        && isValidId(withdrawalId)
+        && isValidWithdrawal(incoming())
+        && existing().status == 'pending'
+        && incoming().userId == existing().userId
+        && incoming().username == existing().username
+        && incoming().amountCfa == existing().amountCfa
+        && incoming().operator == existing().operator
+        && incoming().phoneNumber == existing().phoneNumber
+        && incoming().accountHolderName == existing().accountHolderName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().processedAt == request.time
+        && incoming().processedBy == request.auth.uid
+        && (
+          (
+            incoming().status == 'paid'
+            && incoming().transferReference.size() >= 1
+            && incoming().rejectionReason == ''
+            && getAfter(/databases/$(database)/documents/users/$(existing().userId)).data.pendingWithdrawalId == null
+            && getAfter(/databases/$(database)/documents/users/$(existing().userId)).data.balanceCfa == get(/databases/$(database)/documents/users/$(existing().userId)).data.balanceCfa
+          )
+          || (
+            incoming().status == 'rejected'
+            && incoming().rejectionReason.size() >= 1
+            && incoming().transferReference == ''
+            && getAfter(/databases/$(database)/documents/users/$(existing().userId)).data.pendingWithdrawalId == null
+            && getAfter(/databases/$(database)/documents/users/$(existing().userId)).data.balanceCfa >= get(/databases/$(database)/documents/users/$(existing().userId)).data.balanceCfa + existing().amountCfa - 0.01
+            && getAfter(/databases/$(database)/documents/users/$(existing().userId)).data.balanceCfa <= get(/databases/$(database)/documents/users/$(existing().userId)).data.balanceCfa + existing().amountCfa + 0.01
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ---- Moderation reports (signalements) ----
+    match /signalements/{reportId} {
+      allow get: if isSignedIn()
+        && isValidId(reportId)
+        && (existing().reporterId == request.auth.uid || isAdmin());
+
+      allow list: if isAdmin()
+        && request.query.limit != null
+        && request.query.limit <= 200;
+
+      allow create: if isSignedIn()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().resolvedAt == null
+        && incoming().resolvedBy == ''
+        && incoming().createdAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && existing().status == 'pending'
+        && incoming().targetType == existing().targetType
+        && incoming().targetId == existing().targetId
+        && incoming().parentVideoId == existing().parentVideoId
+        && incoming().isSponsoredParent == existing().isSponsoredParent
+        && incoming().contentAuthorId == existing().contentAuthorId
+        && incoming().contentAuthorUsername == existing().contentAuthorUsername
+        && incoming().contentPreview == existing().contentPreview
+        && incoming().contentThumbnailUrl == existing().contentThumbnailUrl
+        && incoming().reporterId == existing().reporterId
+        && incoming().reporterUsername == existing().reporterUsername
+        && incoming().reason == existing().reason
+        && incoming().reasonLabel == existing().reasonLabel
+        && incoming().details == existing().details
+        && incoming().createdAt == existing().createdAt
+        && (incoming().status == 'removed' || incoming().status == 'ignored')
+        && incoming().resolvedAt == request.time
+        && incoming().resolvedBy == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ---- Direct messaging (conversations & real-time messages with block enforcement) ----
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn()
+        && isValidId(conversationId)
+        && (
+          (resource == null && conversationId.matches('.*' + request.auth.uid + '.*'))
+          || (resource != null && request.auth.uid in existing().participants)
+        );
+
+      allow list: if isSignedIn()
+        && request.auth.uid in resource.data.participants
+        && request.query.limit != null
+        && request.query.limit <= 100;
+
+      allow create: if isSignedIn()
+        && isValidId(conversationId)
+        && isValidConversation(incoming(), conversationId)
+        && request.auth.uid in incoming().participants
+        && incoming().lastSenderId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().lastMessageAt == request.time
+        && (
+          (
+            incoming().participants[0] == request.auth.uid
+            && !exists(/databases/$(database)/documents/users/$(incoming().participants[1])/blocked/$(request.auth.uid))
+            && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/blocked/$(incoming().participants[1]))
+          )
+          || (
+            incoming().participants[1] == request.auth.uid
+            && !exists(/databases/$(database)/documents/users/$(incoming().participants[0])/blocked/$(request.auth.uid))
+            && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/blocked/$(incoming().participants[0]))
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(conversationId)
+        && isValidConversation(incoming(), conversationId)
+        && request.auth.uid in existing().participants
+        && incoming().id == existing().id
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action A: Mark own messages as read
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadCountByUser'])
+          )
+          // Action B: Send a new message (strictly denied if either participant blocked the other)
+          || (
+            incoming().lastSenderId == request.auth.uid
+            && incoming().lastMessageAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'participantInfo',
+              'lastMessage',
+              'lastSenderId',
+              'lastMessageAt',
+              'unreadCountByUser'
+            ])
+            && (
+              (
+                existing().participants[0] == request.auth.uid
+                && !exists(/databases/$(database)/documents/users/$(existing().participants[1])/blocked/$(request.auth.uid))
+                && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/blocked/$(existing().participants[1]))
+              )
+              || (
+                existing().participants[1] == request.auth.uid
+                && !exists(/databases/$(database)/documents/users/$(existing().participants[0])/blocked/$(request.auth.uid))
+                && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/blocked/$(existing().participants[0]))
+              )
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn()
+          && isValidId(conversationId)
+          && isValidId(messageId)
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+
+        allow list: if isSignedIn()
+          && isValidId(conversationId)
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+          && request.query.limit != null
+          && request.query.limit <= 100;
+
+        allow create: if isSignedIn()
+          && isValidId(conversationId)
+          && isValidId(messageId)
+          && isValidDirectMessage(incoming(), conversationId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/conversations/$(conversationId))
+          && request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+          && incoming().recipientId in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+          && !exists(/databases/$(database)/documents/users/$(incoming().recipientId)/blocked/$(request.auth.uid))
+          && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/blocked/$(incoming().recipientId));
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,1078 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Compte utilisateur Med-bint stocké dans Firestore (sans e-mail public ; e-mail géré par Firebase Authentication).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Identifiant Firebase Auth du propriétaire du compte.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Nom d'utilisateur unique en minuscules.",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nom affiché sur le profil.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "URL de la photo de profil ou chaîne vide.",
+          "maxLength": 500
+        },
+        "bio": {
+          "type": "string",
+          "description": "Biographie de l'utilisateur.",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date d'inscription (Timestamp serveur)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de dernière mise à jour (Timestamp serveur)."
+        },
+        "followersCount": {
+          "type": "number",
+          "description": "Nombre d'abonnés (initialisé à 0, protégé côté client)."
+        },
+        "followingCount": {
+          "type": "number",
+          "description": "Nombre d'abonnements (initialisé à 0, protégé côté client)."
+        },
+        "likesReceived": {
+          "type": "number",
+          "description": "Nombre total de j'aime reçus (initialisé à 0, protégé côté client)."
+        },
+        "balanceCfa": {
+          "type": "number",
+          "description": "Solde en francs CFA (initialisé à 0, protégé côté client)."
+        },
+        "pointsFils": {
+          "type": "number",
+          "description": "Points Fils (initialisé à 0, protégé côté client)."
+        },
+        "watchHours": {
+          "type": "number",
+          "description": "Heures de visualisation cumulées (initialisé à 0, protégé côté client)."
+        },
+        "withdrawalsUnlocked": {
+          "type": "boolean",
+          "description": "Indique si les retraits sont débloqués (false à la création, protégé côté client)."
+        },
+        "pendingWithdrawalId": {
+          "type": "string",
+          "description": "ID de la demande de retrait en attente (null si aucune demande en cours)."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "displayName",
+        "photoURL",
+        "bio",
+        "createdAt",
+        "updatedAt",
+        "followersCount",
+        "followingCount",
+        "likesReceived",
+        "balanceCfa",
+        "pointsFils",
+        "watchHours",
+        "withdrawalsUnlocked"
+      ]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Index d'unicité des noms d'utilisateur permettant la vérification en direct sans exposer de liste d'utilisateurs.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Identifiant Firebase Auth ayant réservé ce nom d'utilisateur.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Nom d'utilisateur normalisé identique à l'ID du document.",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp serveur de la réservation."
+        }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "Vidéo courte verticale (<= 30s) hébergée sur Cloudinary et référencée dans Firestore.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "description": "UID Firebase Auth de l'auteur.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUsername": {
+          "type": "string",
+          "description": "Nom d'utilisateur public de l'auteur.",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "authorDisplayName": {
+          "type": "string",
+          "description": "Nom affiché public de l'auteur.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "authorPhotoURL": {
+          "type": "string",
+          "description": "URL https de la photo de profil de l'auteur ou chaîne vide.",
+          "maxLength": 500
+        },
+        "videoUrl": {
+          "type": "string",
+          "description": "URL https Cloudinary de la vidéo.",
+          "minLength": 10,
+          "maxLength": 600
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "description": "URL https Cloudinary de la miniature générée.",
+          "minLength": 10,
+          "maxLength": 600
+        },
+        "caption": {
+          "type": "string",
+          "description": "Légende (hashtags acceptés), 150 caractères maximum.",
+          "maxLength": 150
+        },
+        "duration": {
+          "type": "number",
+          "description": "Durée en secondes (> 0 et <= 30)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de publication (Timestamp serveur)."
+        },
+        "viewsCount": {
+          "type": "number",
+          "description": "Nombre de vues (0 à la création)."
+        },
+        "likesCount": {
+          "type": "number",
+          "description": "Nombre de j'aime (0 à la création)."
+        },
+        "commentsCount": {
+          "type": "number",
+          "description": "Nombre de commentaires (0 à la création)."
+        },
+        "bookmarksCount": {
+          "type": "number",
+          "description": "Nombre de favoris (0 à la création)."
+        },
+        "sharesCount": {
+          "type": "number",
+          "description": "Nombre de partages (0 à la création)."
+        },
+        "totalWatchSeconds": {
+          "type": "number",
+          "description": "Secondes de visualisation cumulées (0 à la création)."
+        },
+        "earningsCfa": {
+          "type": "number",
+          "description": "Gains générés en francs CFA (0 à la création)."
+        },
+        "sponsored": {
+          "type": "boolean",
+          "description": "Indique si la vidéo est sponsorisée (false à la création)."
+        },
+        "boostedUntil": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de fin du boost ou null à la création."
+        },
+        "linkUrl": {
+          "type": "string",
+          "description": "Lien externe optionnel attaché à la vidéo (doit commencer par https://).",
+          "maxLength": 500
+        },
+        "linkClicks": {
+          "type": "number",
+          "description": "Compteur de clics sur le lien externe (initialisé à 0)."
+        }
+      },
+      "required": [
+        "authorId",
+        "authorUsername",
+        "authorDisplayName",
+        "authorPhotoURL",
+        "videoUrl",
+        "thumbnailUrl",
+        "caption",
+        "duration",
+        "createdAt",
+        "viewsCount",
+        "likesCount",
+        "commentsCount",
+        "bookmarksCount",
+        "sharesCount",
+        "totalWatchSeconds",
+        "earningsCfa",
+        "sponsored",
+        "boostedUntil"
+      ]
+    },
+    "UserLike": {
+      "title": "UserLike",
+      "description": "Marqueur de j'aime unique d'un utilisateur sur une vidéo publiée.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID Firebase Auth de l'utilisateur ayant liké.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "videoId": {
+          "type": "string",
+          "description": "ID de la vidéo likée (identique à l'ID du document).",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID de l'auteur de la vidéo.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp serveur du j'aime."
+        }
+      },
+      "required": ["userId", "videoId", "authorId", "createdAt"]
+    },
+    "UserBookmark": {
+      "title": "UserBookmark",
+      "description": "Marqueur de favori unique d'un utilisateur sur une vidéo publiée.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID Firebase Auth de l'utilisateur.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "videoId": {
+          "type": "string",
+          "description": "ID de la vidéo mise en favori (identique à l'ID du document).",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp serveur de l'ajout en favori."
+        }
+      },
+      "required": ["userId", "videoId", "createdAt"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "Relation d'abonnement unique (ID déterministe {followerId}_{followingId}).",
+      "type": "object",
+      "properties": {
+        "followerId": {
+          "type": "string",
+          "description": "UID de l'utilisateur qui s'abonne.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "followingId": {
+          "type": "string",
+          "description": "UID de l'auteur suivi (différent de followerId).",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp serveur de l'abonnement."
+        }
+      },
+      "required": ["followerId", "followingId", "createdAt"]
+    },
+    "PointEvent": {
+      "title": "PointEvent",
+      "description": "Journal immuable des Points Fils attribués (+1) ou retirés (-1) lors d'un like sur la vidéo d'un autre créateur.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "description": "UID de l'auteur recevant ou perdant le Point Fils.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "likerId": {
+          "type": "string",
+          "description": "UID de l'utilisateur ayant liké ou retiré son like (différent de authorId).",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "videoId": {
+          "type": "string",
+          "description": "ID de la vidéo concernée.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "delta": {
+          "type": "number",
+          "description": "Variation de Points Fils : +1 ou -1."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp serveur de l'événement."
+        }
+      },
+      "required": ["authorId", "likerId", "videoId", "delta", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Commentaire rattaché à une vidéo publiée.",
+      "type": "object",
+      "properties": {
+        "videoId": {
+          "type": "string",
+          "description": "ID de la vidéo parente.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID de l'auteur du commentaire.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorUsername": {
+          "type": "string",
+          "description": "Nom d'utilisateur de l'auteur.",
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "authorPhotoURL": {
+          "type": "string",
+          "description": "URL https de la photo de profil ou chaîne vide.",
+          "maxLength": 500
+        },
+        "text": {
+          "type": "string",
+          "description": "Contenu du commentaire (300 caractères maximum).",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp serveur de publication."
+        }
+      },
+      "required": [
+        "videoId",
+        "authorId",
+        "authorUsername",
+        "authorPhotoURL",
+        "text",
+        "createdAt"
+      ]
+    },
+    "VideoView": {
+      "title": "VideoView",
+      "description": "Enregistrement permanent d'une vue et des secondes regardées par un utilisateur connecté (non-auteur) sur une vidéo, plafonné à la durée de la vidéo.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID Firebase Auth du spectateur (identique à l'ID du document).",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "videoId": {
+          "type": "string",
+          "description": "ID de la vidéo regardée.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID de l'auteur de la vidéo.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "watchedSeconds": {
+          "type": "number",
+          "description": "Secondes cumulées regardées par ce compte, plafonnées à la durée de la vidéo (<= 30s)."
+        },
+        "counted": {
+          "type": "boolean",
+          "description": "Passe définitivement à true dès que >= 5 secondes ont été regardées."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp serveur de la première session de visionnage."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp serveur de la dernière mise à jour."
+        }
+      },
+      "required": [
+        "userId",
+        "videoId",
+        "authorId",
+        "watchedSeconds",
+        "counted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SponsoredCampaign": {
+      "title": "SponsoredCampaign",
+      "description": "Campagne publicitaire sponsorisée créée par un administrateur. Vues comptées à part, sans gains ni Points Fils.",
+      "type": "object",
+      "properties": {
+        "advertiserName": {
+          "type": "string",
+          "description": "Nom de l'annonceur affiché sur la publicité.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "caption": {
+          "type": "string",
+          "description": "Légende de la publicité (150 caractères maximum).",
+          "maxLength": 150
+        },
+        "videoUrl": {
+          "type": "string",
+          "description": "URL https Cloudinary de la vidéo (<= 30s).",
+          "minLength": 10,
+          "maxLength": 600
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "description": "URL https Cloudinary de la miniature.",
+          "minLength": 10,
+          "maxLength": 600
+        },
+        "duration": {
+          "type": "number",
+          "description": "Durée en secondes (> 0 et <= 30)."
+        },
+        "destinationUrl": {
+          "type": "string",
+          "description": "Lien de destination optionnel (http/https) ou chaîne vide.",
+          "maxLength": 500
+        },
+        "startDate": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de début de diffusion."
+        },
+        "endDate": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de fin de diffusion."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Indique si la campagne est activée."
+        },
+        "viewsCount": {
+          "type": "number",
+          "description": "Nombre de vues publicitaires (séparé des vidéos organiques)."
+        },
+        "likesCount": {
+          "type": "number",
+          "description": "Nombre de j'aime sur la publicité."
+        },
+        "commentsCount": {
+          "type": "number",
+          "description": "Nombre de commentaires sur la publicité."
+        },
+        "bookmarksCount": {
+          "type": "number",
+          "description": "Nombre de favoris sur la publicité."
+        },
+        "sharesCount": {
+          "type": "number",
+          "description": "Nombre de partages sur la publicité."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID de l'administrateur ayant créé la campagne.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp serveur de création."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp serveur de mise à jour."
+        }
+      },
+      "required": [
+        "advertiserName",
+        "caption",
+        "videoUrl",
+        "thumbnailUrl",
+        "duration",
+        "destinationUrl",
+        "startDate",
+        "endDate",
+        "active",
+        "viewsCount",
+        "likesCount",
+        "commentsCount",
+        "bookmarksCount",
+        "sharesCount",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BoostPurchase": {
+      "title": "BoostPurchase",
+      "description": "Achat de visibilité (boost) pour une vidéo publiée, paiement Mobile Money simulé (statut payé).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID de l'auteur ayant acheté le boost.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "username": {
+          "type": "string",
+          "description": "Nom d'utilisateur de l'auteur.",
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "videoId": {
+          "type": "string",
+          "description": "ID de la vidéo boostée.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "videoCaption": {
+          "type": "string",
+          "description": "Légende courte de la vidéo.",
+          "maxLength": 150
+        },
+        "videoThumbnailUrl": {
+          "type": "string",
+          "description": "URL https Cloudinary de la miniature.",
+          "maxLength": 600
+        },
+        "planId": {
+          "type": "string",
+          "enum": ["24h", "72h", "7d"],
+          "description": "Identifiant de la formule choisie."
+        },
+        "planLabel": {
+          "type": "string",
+          "description": "Libellé de la formule (24 heures, 72 heures, 7 jours).",
+          "maxLength": 30
+        },
+        "durationHours": {
+          "type": "number",
+          "description": "Durée en heures (24, 72 ou 168)."
+        },
+        "amountCfa": {
+          "type": "number",
+          "description": "Montant en francs CFA (500, 1000 ou 2500)."
+        },
+        "purchasedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date d'achat (Timestamp serveur)."
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de début du boost (s'ajoute à la fin actuelle si déjà boostée)."
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de fin du boost."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["paid"],
+          "description": "Statut du paiement (payé)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["mobile_money_test"],
+          "description": "Moyen de paiement (test simulé Mobile Money)."
+        }
+      },
+      "required": [
+        "userId",
+        "username",
+        "videoId",
+        "videoCaption",
+        "videoThumbnailUrl",
+        "planId",
+        "planLabel",
+        "durationHours",
+        "amountCfa",
+        "purchasedAt",
+        "startsAt",
+        "endsAt",
+        "status",
+        "paymentMethod"
+      ]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Demande de retrait Mobile Money (MTN ou Airtel) d'un créateur entre 10 000 F et 50 000 F, avec réservation immédiate du solde.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID du créateur demandeur.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "username": {
+          "type": "string",
+          "description": "Nom d'utilisateur du créateur.",
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "amountCfa": {
+          "type": "number",
+          "description": "Montant demandé en francs CFA (entier entre 10 000 et 50 000)."
+        },
+        "operator": {
+          "type": "string",
+          "enum": ["MTN", "Airtel"],
+          "description": "Opérateur Mobile Money."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Numéro Mobile Money du bénéficiaire.",
+          "minLength": 6,
+          "maxLength": 24
+        },
+        "accountHolderName": {
+          "type": "string",
+          "description": "Nom complet du titulaire du compte Mobile Money.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de la demande (Timestamp serveur)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de dernière mise à jour (Timestamp serveur)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "paid", "rejected"],
+          "description": "Statut de la demande (en attente, payé ou refusé)."
+        },
+        "transferReference": {
+          "type": "string",
+          "description": "Référence du transfert renseignée par l'admin lors du paiement.",
+          "maxLength": 100
+        },
+        "rejectionReason": {
+          "type": "string",
+          "description": "Motif obligatoire renseigné par l'admin en cas de refus.",
+          "maxLength": 300
+        },
+        "processedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de traitement par l'admin (null tant que en attente)."
+        },
+        "processedBy": {
+          "type": "string",
+          "description": "UID de l'admin ayant traité la demande (chaîne vide tant que en attente).",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "userId",
+        "username",
+        "amountCfa",
+        "operator",
+        "phoneNumber",
+        "accountHolderName",
+        "createdAt",
+        "updatedAt",
+        "status",
+        "transferReference",
+        "rejectionReason",
+        "processedAt",
+        "processedBy"
+      ]
+    },
+    "ReportItem": {
+      "title": "ReportItem",
+      "description": "Signalement d'une vidéo, d'un commentaire ou d'un utilisateur pour modération admin.",
+      "type": "object",
+      "properties": {
+        "targetType": {
+          "type": "string",
+          "enum": ["video", "comment", "user"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "parentVideoId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "isSponsoredParent": {
+          "type": "boolean"
+        },
+        "contentAuthorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "contentAuthorUsername": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "contentPreview": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "contentThumbnailUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "reporterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "reporterUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["violence", "harassment", "sexual", "spam", "copyright", "other"]
+        },
+        "reasonLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "removed", "ignored"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "resolvedBy": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "targetType",
+        "targetId",
+        "parentVideoId",
+        "isSponsoredParent",
+        "contentAuthorId",
+        "contentAuthorUsername",
+        "contentPreview",
+        "contentThumbnailUrl",
+        "reporterId",
+        "reporterUsername",
+        "reason",
+        "reasonLabel",
+        "details",
+        "status",
+        "createdAt",
+        "resolvedAt",
+        "resolvedBy"
+      ]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Utilisateur bloqué par un compte. Masque ses vidéos et commentaires et empêche ses commentaires sur les vidéos du bloqueur.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "blockedUserId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "blockedUsername": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "blockedDisplayName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "blockedPhotoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "blockedUserId",
+        "blockedUsername",
+        "blockedDisplayName",
+        "blockedPhotoURL",
+        "createdAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Conversation privée en temps réel entre deux utilisateurs Med-bint (ID déterministe trié {uidA}_{uidB}).",
+      "type": "object",
+      "properties": {
+        "participants": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Les deux UID des participants."
+        },
+        "participantInfo": {
+          "type": "object",
+          "description": "Informations publiques minimales (username, displayName, photoURL) indexées par UID."
+        },
+        "lastMessageText": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "lastMessageSenderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "unreadCountByUser": {
+          "type": "object",
+          "description": "Nombre de messages non lus par UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "participants",
+        "participantInfo",
+        "lastMessageText",
+        "lastMessageSenderId",
+        "lastMessageAt",
+        "unreadCountByUser",
+        "createdAt"
+      ]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Message privé échangé dans une conversation. Les utilisateurs bloqués ne peuvent pas écrire.",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "receiverId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["senderId", "receiverId", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Profil complet et données de portefeuille privées d'un utilisateur. Lecture réservée au propriétaire ; mises à jour atomiques contrôlées pour le profil, abonnements, abonnés et Points Fils."
+    },
+    "/users/{userId}/likes/{videoId}": {
+      "schema": {
+        "$ref": "#/entities/UserLike"
+      },
+      "description": "Likes persistés de l'utilisateur (1 max par vidéo). Lecture et écriture réservées au propriétaire."
+    },
+    "/users/{userId}/bookmarks/{videoId}": {
+      "schema": {
+        "$ref": "#/entities/UserBookmark"
+      },
+      "description": "Favoris persistés de l'utilisateur. Lecture et écriture réservées au propriétaire."
+    },
+    "/usernames/{username}": {
+      "schema": {
+        "$ref": "#/entities/UsernameClaim"
+      },
+      "description": "Réservation unique d'un nom d'utilisateur. Lecture unitaire publique pour vérification en direct, création atomique avec /users/{uid}, pas de listage ni de suppression client."
+    },
+    "/follows/{followId}": {
+      "schema": {
+        "$ref": "#/entities/Follow"
+      },
+      "description": "Abonnements entre utilisateurs (ID déterministe {followerId}_{followingId}). Création/suppression atomique avec mise à jour des compteurs."
+    },
+    "/points_historique/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/PointEvent"
+      },
+      "description": "Historique immuable des Points Fils (+1 / -1) générés par les j'aime sur les vidéos d'autres auteurs."
+    },
+    "/videos/{videoId}": {
+      "schema": {
+        "$ref": "#/entities/Video"
+      },
+      "description": "Vidéos courtes publiques publiées sur Med-bint app. Lecture publique pour le fil ouvert, création authentifiée et validée, mises à jour atomiques des compteurs, suppression réservée à l'auteur."
+    },
+    "/videos/{videoId}/views/{viewerId}": {
+      "schema": {
+        "$ref": "#/entities/VideoView"
+      },
+      "description": "Vue unique et secondes de visualisation plafonnées à la durée de la vidéo par spectateur connecté (non-auteur). Suppression interdite."
+    },
+    "/videos/{videoId}/comments/{commentId}": {
+      "schema": {
+        "$ref": "#/entities/Comment"
+      },
+      "description": "Commentaires publics rattachés à une vidéo. Suppression autorisée par l'auteur du commentaire ou l'auteur de la vidéo."
+    },
+    "/sponsored_campaigns/{campaignId}": {
+      "schema": {
+        "$ref": "#/entities/SponsoredCampaign"
+      },
+      "description": "Campagnes sponsorisées gérées par les administrateurs. Lecture publique pour insertion dans le fil toutes les 8 vidéos ; vues comptées séparément sans gains ni Points Fils."
+    },
+    "/sponsored_campaigns/{campaignId}/comments/{commentId}": {
+      "schema": {
+        "$ref": "#/entities/Comment"
+      },
+      "description": "Commentaires rattachés à une campagne sponsorisée."
+    },
+    "/boosts/{boostId}": {
+      "schema": {
+        "$ref": "#/entities/BoostPurchase"
+      },
+      "description": "Journal immuable des achats de boost créateur. Atomiquement lié à la mise à jour de videos/{videoId}.boostedUntil."
+    },
+    "/retraits/{withdrawalId}": {
+      "schema": {
+        "$ref": "#/entities/WithdrawalRequest"
+      },
+      "description": "Demandes de retrait des créateurs (1 demande en attente max par compte). Création atomique avec réservation du solde ; traitement admin (payé avec référence ou refusé avec motif et remboursement)."
+    },
+    "/users/{userId}/blocked/{blockedUserId}": {
+      "schema": {
+        "$ref": "#/entities/BlockedUser"
+      },
+      "description": "Liste des utilisateurs bloqués par le propriétaire du compte."
+    },
+    "/signalements/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/ReportItem"
+      },
+      "description": "Signalements de vidéos, commentaires et utilisateurs examinés par l'administration."
+    },
+    "/conversations/{conversationId}": {
+      "schema": {
+        "$ref": "#/entities/Conversation"
+      },
+      "description": "Conversations privées entre deux utilisateurs. Lecture réservée aux participants ; blocage bidirectionnel vérifié à la création et à l'envoi."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/DirectMessage"
+      },
+      "description": "Messages privés temps réel d'une conversation. Création bloquée si l'un des utilisateurs a bloqué l'autre."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Med-bint app",
+  "description": "Application mobile de vidéos courtes verticales, par Filsproduction.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
