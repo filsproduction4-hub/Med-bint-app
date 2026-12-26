@@ -69,7 +69,7 @@ import {
   readDeviceSeenVideoIds,
   sortChronologicalDesc,
 } from './utils/forYouRanking';
-import { downloadVideoWithMedBintOutro } from './utils/videoDownload';
+import { downloadOriginalVideo } from './utils/videoDownload';
 import type {
   BlockedUser,
   CommentItem,
@@ -1130,17 +1130,30 @@ export default function App() {
       downloadBusyRef.current = true;
       setDownloadingState({ videoId: video.id, progress: 5 });
 
-      void downloadVideoWithMedBintOutro({
+      void downloadOriginalVideo({
         videoUrl: video.videoUrl,
         username: video.username,
         videoId: video.id,
         onProgress: (pct) => {
-          setDownloadingState({ videoId: video.id, progress: pct });
+          setDownloadingState((prev) =>
+            prev && prev.videoId === video.id
+              ? { videoId: video.id, progress: pct }
+              : prev
+          );
         },
-      }).finally(() => {
-        downloadBusyRef.current = false;
-        setDownloadingState(null);
-      });
+      })
+        .then((outcome) => {
+          if (outcome === 'downloaded') {
+            showToast('Vidéo téléchargée');
+          }
+        })
+        .catch(() => {
+          // Never crash or show white screen on unexpected download error
+        })
+        .finally(() => {
+          downloadBusyRef.current = false;
+          setDownloadingState(null);
+        });
     },
     [user, showToast]
   );
