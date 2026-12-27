@@ -1,4 +1,4 @@
-import type { User } from 'firebase/auth';
+import { signOut, type User } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -12,7 +12,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type { UserProfile } from '../types';
 import { isOfflineError, OFFLINE_ERROR_FR } from '../utils/errorMessages';
 
@@ -280,6 +280,95 @@ export async function updateUserDownloadSetting(
     }
   } catch (err) {
     console.warn('Could not sync allowDownload across existing videos:', err);
+  }
+}
+
+export type SessionCheckResult =
+  | { ok: true; uid: string }
+  | { ok: false; reason: 'expired' | 'offline'; message: string };
+
+/**
+ * Verifies the active Firebase Auth session and refreshes the ID token if
+ * expired or close to expiration. If refresh fails (non-network), signs out
+ * cleanly so the UI can redirect the user to sign-in with a clear message.
+ */
+export async function ensureFreshAuthSession(): Promise<SessionCheckResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    return {
+      ok: false,
+      reason: 'expired',
+      message: 'Ta session a expiré. Connecte-toi pour continuer.',
+    };
+  }
+
+  try {
+    const tokenResult = await currentUser.getIdTokenResult(false);
+    const expiresAtMs = Date.parse(tokenResult.expirationTime);
+    const needsRefresh =
+      !Number.isFinite(expiresAtMs) || expiresAtMs - Date.now() < 60_000;
+
+    if (needsRefresh) {
+      await currentUser.getIdToken(true);
+    }
+    return { ok: true, uid: currentUser.uid };
+  } catch (err) {
+    if (isOfflineError(err)) {
+      return {
+        ok: false,
+        reason: 'offline',
+        message: OFFLINE_ERROR_FR,
+      };
+    }
+
+    try {
+      await currentUser.getIdToken(true);
+      return { ok: true, uid: currentUser.uid };
+    } catch (refreshErr) {
+      if (isOfflineError(refreshErr)) {
+        return {
+          ok: false,
+          reason: 'offline',
+          message: OFFLINE_ERROR_FR,
+        };
+      }
+      await signOut(auth).catch(() => {});
+      return {
+        ok: false,
+        reason: 'expired',
+        message: 'Ta session a expiré. Reconnecte-toi pour continuer.',
+      };
+    }
+  }
+}
+
+export async function forceRefreshAuthSession(): Promise<SessionCheckResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    return {
+      ok: false,
+      reason: 'expired',
+      message: 'Ta session a expiré. Connecte-toi pour continuer.',
+    };
+  }
+
+  try {
+    await currentUser.getIdToken(true);
+    return { ok: true, uid: currentUser.uid };
+  } catch (err) {
+    if (isOfflineError(err)) {
+      return {
+        ok: false,
+        reason: 'offline',
+        message: OFFLINE_ERROR_FR,
+      };
+    }
+    await signOut(auth).catch(() => {});
+    return {
+      ok: false,
+      reason: 'expired',
+      message: 'Ta session a expiré. Reconnecte-toi pour continuer.',
+    };
   }
 }
 

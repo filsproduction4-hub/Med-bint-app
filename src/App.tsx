@@ -44,6 +44,7 @@ import {
   loadUserInteractions,
   recordWatchProgressTransaction,
   subscribeUserBookmarks,
+  subscribeUserFollows,
   subscribeUserLikes,
   subscribeVideoComments,
   toggleBookmarkAtomic,
@@ -60,7 +61,11 @@ import {
   subscribeBlockedUsers,
   unblockUser,
 } from './services/moderationService';
-import { getAuthErrorMessageFR } from './services/userService';
+import {
+  ensureFreshAuthSession,
+  forceRefreshAuthSession,
+  getAuthErrorMessageFR,
+} from './services/userService';
 import { subscribePublishedVideos } from './services/videoService';
 import { getReadableErrorMessageFR } from './utils/errorMessages';
 import {
@@ -318,14 +323,14 @@ export default function App() {
     [user, promptAuth]
   );
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, durationMs = 2400) => {
     setToastMessage(msg);
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
     }
     toastTimerRef.current = window.setTimeout(() => {
       setToastMessage(null);
-    }, 2200);
+    }, durationMs);
   }, []);
 
   // Live subscription to real published videos (newest first).
@@ -455,11 +460,16 @@ export default function App() {
       if (!active) return;
       setBookmarkedIds(nextBookmarks);
     });
+    const unsubFollows = subscribeUserFollows(uid, (nextFollows) => {
+      if (!active) return;
+      setFollowingAuthorIds(nextFollows);
+    });
 
     return () => {
       active = false;
       unsubLikes();
       unsubBookmarks();
+      unsubFollows();
     };
   }, [user?.uid]);
 
@@ -835,58 +845,108 @@ export default function App() {
     [bookmarkedIds, user, applyVideoBookmarkDelta, showToast]
   );
 
-  const toggleSubscribe = useCallback(
-    (video: VideoItem) => {
-      if (!video.isPublished || !video.authorId) return;
-
-      if (!user) return;
-      const targetAuthorId = video.authorId;
-      if (targetAuthorId === user.uid) {
+  const toggleSubscribeByAuthorId = useCallback(
+    async (targetAuthorId: string, usernameLabel: string) => {
+      if (!targetAuthorId) return;
+      if (user && targetAuthorId === user.uid) {
         showToast('C’est ta propre vidéo');
         return;
       }
       if (followBusyRef.current.has(targetAuthorId)) return;
       followBusyRef.current.add(targetAuthorId);
 
-      const currentlyFollowing = followingAuthorIds.has(targetAuthorId);
-      const shouldFollow = !currentlyFollowing;
+      const displayHandle = usernameLabel.startsWith('@')
+        ? usernameLabel
+        : `@${usernameLabel}`;
+      const previousFollowing = followingAuthorIds.has(targetAuthorId);
+      const shouldFollow = !previousFollowing;
 
-      setFollowingAuthorIds((prev) => {
-        const next = new Set(prev);
-        if (shouldFollow) next.add(targetAuthorId);
-        else next.delete(targetAuthorId);
-        return next;
-      });
-      showToast(
-        shouldFollow
-          ? `Abonné à ${video.username}`
-          : `Désabonné de ${video.username}`
-      );
+      try {
+        const session = await ensureFreshAuthSession();
+        if (!session.ok) {
+          if (session.reason === 'expired') {
+            showToast(session.message, 4500);
+            promptAuth(session.message, () => {
+              void toggleSubscribeByAuthorId(targetAuthorId, usernameLabel);
+            });
+          } else {
+            showToast(session.message, 4000);
+          }
+          return;
+        }
 
-      void toggleFollowAtomic({
-        followerId: user.uid,
-        targetAuthorId,
-        shouldFollow,
-      })
-        .catch((err) => {
-          setFollowingAuthorIds((prev) => {
-            const next = new Set(prev);
-            if (currentlyFollowing) next.add(targetAuthorId);
-            else next.delete(targetAuthorId);
-            return next;
+        const runFollow = (uid: string) =>
+          toggleFollowAtomic({
+            followerId: uid,
+            targetAuthorId,
+            shouldFollow,
           });
-          showToast(
-            getReadableErrorMessageFR(
-              err,
-              'Impossible de modifier cet abonnement.'
-            )
-          );
-        })
-        .finally(() => {
-          followBusyRef.current.delete(targetAuthorId);
+
+        let result: { applied: boolean; isFollowing: boolean };
+        try {
+          result = await runFollow(session.uid);
+        } catch (firstErr) {
+          const firstMsg = getReadableErrorMessageFR(firstErr, '');
+          const mayBeStaleSession =
+            firstMsg.includes('session a expiré') ||
+            firstMsg.includes('droits nécessaires');
+          if (!mayBeStaleSession) {
+            throw firstErr;
+          }
+          const refreshed = await forceRefreshAuthSession();
+          if (!refreshed.ok) {
+            if (refreshed.reason === 'expired') {
+              showToast(refreshed.message, 4500);
+              promptAuth(refreshed.message, () => {
+                void toggleSubscribeByAuthorId(targetAuthorId, usernameLabel);
+              });
+            } else {
+              showToast(refreshed.message, 4000);
+            }
+            return;
+          }
+          result = await runFollow(refreshed.uid);
+        }
+
+        setFollowingAuthorIds((prev) => {
+          const next = new Set(prev);
+          if (result.isFollowing) next.add(targetAuthorId);
+          else next.delete(targetAuthorId);
+          return next;
         });
+
+        showToast(
+          result.isFollowing
+            ? `Abonné à ${displayHandle}`
+            : `Désabonné de ${displayHandle}`
+        );
+      } catch (err) {
+        setFollowingAuthorIds((prev) => {
+          const next = new Set(prev);
+          if (previousFollowing) next.add(targetAuthorId);
+          else next.delete(targetAuthorId);
+          return next;
+        });
+        showToast(
+          getReadableErrorMessageFR(
+            err,
+            'Impossible de modifier cet abonnement.'
+          ),
+          4500
+        );
+      } finally {
+        followBusyRef.current.delete(targetAuthorId);
+      }
     },
-    [user, followingAuthorIds, showToast]
+    [user, followingAuthorIds, showToast, promptAuth]
+  );
+
+  const toggleSubscribe = useCallback(
+    (video: VideoItem) => {
+      if (!video.isPublished || !video.authorId) return;
+      void toggleSubscribeByAuthorId(video.authorId, video.username);
+    },
+    [toggleSubscribeByAuthorId]
   );
 
   const handleAddComment = useCallback(
@@ -2008,41 +2068,14 @@ export default function App() {
           }}
           onToggleSubscribe={() => {
             if (!publicProfileTarget) return;
-            const match = publishedVideos.find(
-              (v) => v.authorId === publicProfileTarget.userId
+            requireAuth(
+              `Connecte-toi pour t’abonner à @${publicProfileTarget.username}.`,
+              () =>
+                void toggleSubscribeByAuthorId(
+                  publicProfileTarget.userId,
+                  `@${publicProfileTarget.username}`
+                )
             );
-            if (match) {
-              requireAuth(
-                `Connecte-toi pour t’abonner à @${publicProfileTarget.username}.`,
-                () => toggleSubscribe(match)
-              );
-            } else if (user) {
-              const targetAuthorId = publicProfileTarget.userId;
-              const currentlyFollowing = followingAuthorIds.has(targetAuthorId);
-              const shouldFollow = !currentlyFollowing;
-              setFollowingAuthorIds((prev) => {
-                const next = new Set(prev);
-                if (shouldFollow) next.add(targetAuthorId);
-                else next.delete(targetAuthorId);
-                return next;
-              });
-              void toggleFollowAtomic({
-                followerId: user.uid,
-                targetAuthorId,
-                shouldFollow,
-              }).catch(() => {
-                setFollowingAuthorIds((prev) => {
-                  const next = new Set(prev);
-                  if (currentlyFollowing) next.add(targetAuthorId);
-                  else next.delete(targetAuthorId);
-                  return next;
-                });
-              });
-            } else {
-              promptAuth(
-                `Connecte-toi pour t’abonner à @${publicProfileTarget.username}.`
-              );
-            }
           }}
           onMessageUser={(info) => {
             requireAuth(
@@ -2118,7 +2151,7 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="animate-toast-in pointer-events-none fixed top-16 left-1/2 z-50 rounded-full bg-[#111116]/92 px-4 py-2 text-xs font-medium text-white backdrop-blur-xl ring-1 ring-white/15 shadow-lg whitespace-nowrap md:absolute"
+            className="animate-toast-in pointer-events-none fixed top-16 left-1/2 z-50 w-max max-w-[min(92vw,380px)] rounded-2xl bg-[#111116]/95 px-4 py-2.5 text-center text-xs font-medium leading-snug text-white backdrop-blur-xl ring-1 ring-white/15 shadow-lg break-words md:absolute"
           >
             {toastMessage}
           </div>

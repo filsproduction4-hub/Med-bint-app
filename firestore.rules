@@ -738,7 +738,10 @@ service cloud.firestore {
                 && getAfter(/databases/$(database)/documents/follows/$(incoming().lastFollowId)).data.followerId == request.auth.uid
               )
               || (
-                incoming().followingCount == existing().followingCount - 1
+                (
+                  incoming().followingCount == existing().followingCount - 1
+                  || (existing().followingCount == 0 && incoming().followingCount == 0)
+                )
                 && exists(/databases/$(database)/documents/follows/$(incoming().lastFollowId))
                 && !existsAfter(/databases/$(database)/documents/follows/$(incoming().lastFollowId))
                 && get(/databases/$(database)/documents/follows/$(incoming().lastFollowId)).data.followerId == request.auth.uid
@@ -778,7 +781,10 @@ service cloud.firestore {
                 && existsAfter(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId))
               )
               || (
-                incoming().followersCount == existing().followersCount - 1
+                (
+                  incoming().followersCount == existing().followersCount - 1
+                  || (existing().followersCount == 0 && incoming().followersCount == 0)
+                )
                 && exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId))
                 && !existsAfter(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId))
               )
@@ -1059,8 +1065,20 @@ service cloud.firestore {
       allow get: if isSignedIn()
         && isValidId(followId)
         && (
-          existing().followerId == request.auth.uid
-          || existing().followingId == request.auth.uid
+          (
+            resource == null
+            && (
+              followId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')
+              || followId.matches('^[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$')
+            )
+          )
+          || (
+            resource != null
+            && (
+              existing().followerId == request.auth.uid
+              || existing().followingId == request.auth.uid
+            )
+          )
         );
 
       allow list: if isSignedIn()
@@ -1078,6 +1096,7 @@ service cloud.firestore {
 
       allow delete: if isSignedIn()
         && isValidId(followId)
+        && resource != null
         && existing().followerId == request.auth.uid;
     }
 

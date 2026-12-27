@@ -110,6 +110,34 @@ export function subscribeUserBookmarks(
   );
 }
 
+export function subscribeUserFollows(
+  uid: string,
+  onChange: (followingAuthorIds: Set<string>) => void
+): Unsubscribe {
+  const path = `follows/${uid}`;
+  const q = query(
+    collection(db, 'follows'),
+    where('followerId', '==', uid),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const next = new Set<string>();
+      snap.forEach((d) => {
+        const target = d.data()?.followingId;
+        if (typeof target === 'string' && target) {
+          next.add(target);
+        }
+      });
+      onChange(next);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
 /**
  * Atomically likes or unlikes a published video.
  * - Strictly 1 like per user per video (doc ID = videoId in users/{uid}/likes).
@@ -211,10 +239,10 @@ export async function toggleFollowAtomic(params: {
   followerId: string;
   targetAuthorId: string;
   shouldFollow: boolean;
-}): Promise<{ applied: boolean }> {
+}): Promise<{ applied: boolean; isFollowing: boolean }> {
   const { followerId, targetAuthorId, shouldFollow } = params;
   if (!targetAuthorId || followerId === targetAuthorId) {
-    return { applied: false };
+    return { applied: false, isFollowing: false };
   }
 
   const followId = `${followerId}_${targetAuthorId}`;
@@ -224,23 +252,38 @@ export async function toggleFollowAtomic(params: {
 
   try {
     return await runTransaction(db, async (tx) => {
-      const existing = await tx.get(followRef);
+      const [existing, targetSnap, selfSnap] = await Promise.all([
+        tx.get(followRef),
+        tx.get(targetUserRef),
+        tx.get(selfUserRef),
+      ]);
       const alreadyFollowing = existing.exists();
 
-      if (shouldFollow && alreadyFollowing) return { applied: false };
-      if (!shouldFollow && !alreadyFollowing) return { applied: false };
+      if (shouldFollow && alreadyFollowing) {
+        return { applied: false, isFollowing: true };
+      }
+      if (!shouldFollow && !alreadyFollowing) {
+        return { applied: false, isFollowing: false };
+      }
 
       if (shouldFollow) {
-        const targetSnap = await tx.get(targetUserRef);
-        const selfSnap = await tx.get(selfUserRef);
         if (!targetSnap.exists() || !selfSnap.exists()) {
-          return { applied: false };
+          throw new Error('USER_PROFILE_NOT_FOUND');
         }
         const targetData = targetSnap.data();
-        const prevFollowers = Number(targetData.followersCount ?? 0);
+        const selfData = selfSnap.data();
+        const prevFollowers = Math.max(
+          0,
+          Math.floor(Number(targetData.followersCount ?? 0))
+        );
+        const prevSelfFollowing = Math.max(
+          0,
+          Math.floor(Number(selfData.followingCount ?? 0))
+        );
         const prevWatchHours = Number(targetData.watchHours ?? 0);
         const prevUnlocked = Boolean(targetData.withdrawalsUnlocked);
         const nextFollowers = prevFollowers + 1;
+        const nextSelfFollowing = prevSelfFollowing + 1;
         const nextUnlocked =
           prevUnlocked || isWithdrawalsEligible(nextFollowers, prevWatchHours);
 
@@ -261,27 +304,42 @@ export async function toggleFollowAtomic(params: {
         tx.update(targetUserRef, targetUpdate);
 
         tx.update(selfUserRef, {
-          followingCount: increment(1),
+          followingCount: nextSelfFollowing,
           lastFollowId: followId,
           updatedAt: serverTimestamp(),
         });
+        return { applied: true, isFollowing: true };
       } else {
         tx.delete(followRef);
-        tx.update(targetUserRef, {
-          followersCount: increment(-1),
-          lastFollowId: followId,
-          updatedAt: serverTimestamp(),
-        });
-        tx.update(selfUserRef, {
-          followingCount: increment(-1),
-          lastFollowId: followId,
-          updatedAt: serverTimestamp(),
-        });
+        if (targetSnap.exists()) {
+          const prevFollowers = Math.max(
+            0,
+            Math.floor(Number(targetSnap.data().followersCount ?? 0))
+          );
+          tx.update(targetUserRef, {
+            followersCount: Math.max(0, prevFollowers - 1),
+            lastFollowId: followId,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        if (selfSnap.exists()) {
+          const prevSelfFollowing = Math.max(
+            0,
+            Math.floor(Number(selfSnap.data().followingCount ?? 0))
+          );
+          tx.update(selfUserRef, {
+            followingCount: Math.max(0, prevSelfFollowing - 1),
+            lastFollowId: followId,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        return { applied: true, isFollowing: false };
       }
-
-      return { applied: true };
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'USER_PROFILE_NOT_FOUND') {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `follows/${followId}`);
   }
 }

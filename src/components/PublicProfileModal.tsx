@@ -76,6 +76,19 @@ export function PublicProfileModal({
     };
   }, [target]);
 
+  useEffect(() => {
+    if (!target) return;
+    let active = true;
+    fetchUserProfile(target.userId)
+      .then((p) => {
+        if (active && p) setLoadedProfile(p);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [target, isSubscribed]);
+
   if (!target) return null;
 
   const displayName = loadedProfile?.displayName || target.displayName || target.username;

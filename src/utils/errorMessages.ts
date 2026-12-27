@@ -74,16 +74,26 @@ export function getReadableErrorMessageFR(
   const raw = extractRawErrorMessage(error);
   const lower = raw.toLowerCase();
 
+  if (
+    code === 'unauthenticated' ||
+    code === 'auth/user-token-expired' ||
+    code === 'auth/invalid-user-token' ||
+    code === 'auth/user-disabled' ||
+    lower.includes('unauthenticated') ||
+    lower.includes('token-expired')
+  ) {
+    return 'Ta session a expiré. Reconnecte-toi pour continuer.';
+  }
   if (code === 'permission-denied' || lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
     return 'Action refusée : tu n’as pas les droits nécessaires ou ta session a expiré.';
-  }
-  if (code === 'unauthenticated' || lower.includes('unauthenticated')) {
-    return 'Connecte-toi pour effectuer cette action.';
   }
   if (code === 'deadline-exceeded' || lower.includes('timeout') || lower.includes('timed out')) {
     return 'La requête a expiré. Vérifie ta connexion et réessaie.';
   }
 
+  if (raw === 'USER_PROFILE_NOT_FOUND') {
+    return 'Le profil de ce créateur est introuvable.';
+  }
   if (raw === 'VIDEO_TOO_LARGE' || lower.includes('trop lourde')) {
     return VIDEO_TOO_LARGE_FR;
   }
